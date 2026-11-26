@@ -197,6 +197,9 @@ function Add-DetalheAcs($lista) {
       $s | Add-Member -NotePropertyName FASES -NotePropertyValue $listaFases
       $s | Add-Member -NotePropertyName METRICAS -NotePropertyValue $listaMetr
       $s | Add-Member -NotePropertyName COORDENACAO -NotePropertyValue $coord
+      # Responsavel tecnico da demanda no ACS ("recurso" das metricas).
+      $recurso = if ($bloco.Count) { [string]$bloco[0].solicitacao.recurso } else { '' }
+      $s | Add-Member -NotePropertyName RESPONSAVEL_TECNICO -NotePropertyValue $recurso
     } catch {
       $falhas++
       if ($falhas -le 3) { Write-Registro "Fases/PF da $n nao vieram: $($_.Exception.Message)" }

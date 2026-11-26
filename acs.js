@@ -14,7 +14,7 @@ const HORA_MS = 60 * 60 * 1000;
 const DIA_MS = 24 * HORA_MS;
 
 const MAX_SOLICITACOES = 2000;
-const LIMITE = { sistema: 20, statusCodigo: 4, status: 80, resumo: 500, gestor: 120, coordenacao: 20, erro: 500 };
+const LIMITE = { sistema: 20, statusCodigo: 4, status: 80, resumo: 500, gestor: 120, coordenacao: 20, responsavel: 80, erro: 500 };
 
 // A coleta é diária, às 8h. Passou de 1 dia útil (24h, sem contar sábado e
 // domingo) sem coleta boa, a tela avisa. A folga de 1h evita alarme falso
@@ -212,6 +212,8 @@ function normalizarSolicitacao(bruta) {
       linha.fases = fases;
       linha.metricas = metricas;
       linha.coordenacao = texto(bruta.COORDENACAO, LIMITE.coordenacao);
+      // Responsável técnico da demanda NO ACS (o "recurso" das métricas).
+      linha.responsavel_tecnico = texto(bruta.RESPONSAVEL_TECNICO, LIMITE.gestor);
     }
   }
   return { ok: true, linha };
@@ -323,6 +325,16 @@ function normalizarExtras(corpo) {
   };
 }
 
+/** Responsável escolhido pela equipe na tela ({ responsavel: "Nome" }).
+ * Vazio = tirar o responsável. Só texto simples, até 80 caracteres. */
+function normalizarResponsavel(corpo) {
+  if (!corpo || typeof corpo.responsavel !== 'string') return { ok: false, erro: 'Faltou o nome do responsável.' };
+  if (/[\u0000-\u001f<>]/.test(corpo.responsavel)) return { ok: false, erro: 'O nome tem caracteres que não são aceitos.' };
+  const nome = texto(corpo.responsavel, 1000);
+  if (nome.length > LIMITE.responsavel) return { ok: false, erro: `Nome grande demais (máximo ${LIMITE.responsavel} caracteres).` };
+  return { ok: true, responsavel: nome };
+}
+
 /** Motivo da falha informado pelo coletor ({ erro: "..." }), limpo e curto. */
 function normalizarErroColetor(corpo) {
   if (!corpo || typeof corpo.erro !== 'string') return null;
@@ -352,7 +364,13 @@ function deLinhaAcs(l) {
     pf: pfAtual(l.metricas),
     metricas: Array.isArray(l.metricas) ? l.metricas : [],
     // null = o coletor ainda não trouxe fases/PF desta demanda
-    detalheEm: l.detalhe_em || null
+    detalheEm: l.detalhe_em || null,
+    // Responsável técnico no ACS (automático) e o responsável que a equipe
+    // escolheu nesta tela (acs_responsaveis) - podem ser pessoas diferentes.
+    responsavelTecnico: l.responsavel_tecnico || '',
+    responsavel: l.responsavel || '',
+    responsavelPor: l.responsavel_por || null,
+    responsavelEm: l.responsavel_em || null
   };
 }
 
@@ -447,7 +465,7 @@ module.exports = {
   NOMES_FASE,
   interpretarDataBr, interpretarDataHoraBr, normalizarFases, normalizarMetricas, faseAtual, pfAtual,
   normalizarSolicitacao, normalizarCarga, normalizarErroColetor, deLinhaAcs,
-  normalizarImplantadas, normalizarSustentacoes, normalizarContrato, normalizarExtras,
+  normalizarImplantadas, normalizarSustentacoes, normalizarContrato, normalizarExtras, normalizarResponsavel,
   emBrasilia, horasUteisEntre, situacaoColeta, deveColetar,
   assinar, conferirAssinatura
 };

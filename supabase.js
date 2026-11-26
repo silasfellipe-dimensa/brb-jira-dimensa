@@ -1022,7 +1022,11 @@ const COLUNAS_ACS = 'numero,sistema,status_codigo,status,resumo,gestor,data_soli
   'previsao_termino,data_implantacao,status_desde,primeira_coleta';
 // Fases, PF e coordenação (supabase-acs-fases.sql). Enquanto o script não for
 // rodado, as colunas não existem: a tela e a carga seguem só com o básico.
-const COLUNAS_DETALHE_ACS = ['fases', 'metricas', 'coordenacao', 'detalhe_em'];
+const COLUNAS_DETALHE_ACS = ['fases', 'metricas', 'coordenacao', 'detalhe_em', 'responsavel_tecnico'];
+// Responsável técnico do ACS (supabase-acs-responsavel.sql): mesma tolerância -
+// sem a coluna, fases e PF continuam valendo.
+const COLUNA_RESP_TECNICO = 'responsavel_tecnico';
+const semResp = (lista) => lista.filter((c) => c !== COLUNA_RESP_TECNICO);
 
 function falhaAcs(contexto, erro) {
   console.error(`[supabase] falha ao ${contexto}:`, erro.message);
@@ -1042,9 +1046,22 @@ async function listarSolicitacoesAcs() {
     const consultar = (colunas) => db().from('acs_solicitacoes').select(colunas)
       .eq('em_andamento', true).order('numero', { ascending: false }).limit(MAX_SOLICITACOES);
     let { data, error } = await consultar(`${COLUNAS_ACS},${COLUNAS_DETALHE_ACS.join(',')}`);
+    if (semColunaDetalhe(error)) ({ data, error } = await consultar(`${COLUNAS_ACS},${semResp(COLUNAS_DETALHE_ACS).join(',')}`));
     if (semColunaDetalhe(error)) ({ data, error } = await consultar(COLUNAS_ACS));
     if (error) throw erroAcs(error);
-    return { ok: true, solicitacoes: (data || []).map(deLinhaAcs) };
+    const linhas = data || [];
+    // Responsável escolhido pela equipe: tabela à parte (a carga do coletor
+    // nunca o apaga). Sem a tabela ainda, a lista vem sem ele.
+    const resp = await db().from('acs_responsaveis').select('numero,responsavel,definido_por,definido_em').limit(MAX_SOLICITACOES * 2);
+    if (resp.error && !semTabelaExpedicoes(resp.error)) throw erroAcs(resp.error);
+    const porNumero = new Map((resp.data || []).map((r) => [Number(r.numero), r]));
+    return {
+      ok: true,
+      solicitacoes: linhas.map((l) => {
+        const r = porNumero.get(Number(l.numero));
+        return deLinhaAcs(r ? { ...l, responsavel: r.responsavel, responsavel_por: r.definido_por, responsavel_em: r.definido_em } : l);
+      })
+    };
   } catch (erro) {
     return falhaAcs('listar solicitações do ACS', erro);
   }
@@ -1099,6 +1116,10 @@ async function gravarCargaAcs(linhas) {
     const comDetalhe = linhas.filter((l) => Array.isArray(l.fases));
     const semDetalhe = linhas.filter((l) => !Array.isArray(l.fases)).map(base);
     let gravar = await upsert(comDetalhe.map((l) => ({ ...l, em_andamento: true, ultima_coleta: agora, detalhe_em: agora })));
+    if (semColunaDetalhe(gravar.error)) {
+      console.warn('[supabase] coluna responsavel_tecnico ainda não existe (falta supabase-acs-responsavel.sql)');
+      gravar = await upsert(comDetalhe.map((l) => { const r = { ...l, em_andamento: true, ultima_coleta: agora, detalhe_em: agora }; delete r[COLUNA_RESP_TECNICO]; return r; }));
+    }
     if (semColunaDetalhe(gravar.error)) {
       console.warn('[supabase] colunas de fases/PF do ACS ainda não existem (falta supabase-acs-fases.sql); gravando só o básico');
       gravar = await upsert(comDetalhe.map(base));
@@ -1193,6 +1214,24 @@ async function lerProducaoAcs() {
     };
   } catch (erro) {
     return falhaAcs('ler a produção do ACS', erro);
+  }
+}
+
+/** Responsável que a equipe escolheu para a demanda. Vazio = tirar. Fica numa
+ * tabela à parte para a carga do coletor nunca sobrescrever. */
+async function definirResponsavelAcs(numero, responsavel, email) {
+  try {
+    const existe = await db().from('acs_solicitacoes').select('numero').eq('numero', numero).limit(1);
+    if (existe.error) throw erroAcs(existe.error);
+    if (!existe.data || !existe.data.length) return { ok: false, naoEncontrada: true };
+    const quem = String(email || '').trim().toLowerCase();
+    const r = responsavel
+      ? await db().from('acs_responsaveis').upsert({ numero, responsavel, definido_por: quem, definido_em: new Date().toISOString() }, { onConflict: 'numero' })
+      : await db().from('acs_responsaveis').delete().eq('numero', numero);
+    if (r.error) throw erroAcs(r.error);
+    return { ok: true };
+  } catch (erro) {
+    return falhaAcs('definir o responsável da demanda do ACS', erro);
   }
 }
 
@@ -1338,7 +1377,7 @@ module.exports = {
   listarEvidencias, lerEvidencia, criarEvidencia, atualizarEvidencia, removerEvidencia,
   gravarImagemEvidencia, lerImagemEvidencia,
   listarSolicitacoesAcs, lerEstadoColetaAcs, gravarCargaAcs, registrarFalhaColetaAcs, pedirAtualizacaoAcs,
-  gravarExtrasAcs, lerProducaoAcs,
+  gravarExtrasAcs, lerProducaoAcs, definirResponsavelAcs,
   lerExpedicao, listarChavesExpedicoes, listarExpedicoes, criarExpedicao, atualizarExpedicao, removerExpedicao,
   contarExpedicoesExcluidas, listarExpedicoesExcluidas, restaurarExpedicao,
   criarItemExpedicao, atualizarItemExpedicao, atualizarObservacaoItem, removerItemExpedicao,

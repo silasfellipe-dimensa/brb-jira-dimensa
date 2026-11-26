@@ -93,7 +93,7 @@
   .aviso .detalhe { display: block; margin-top: 3px; color: var(--ink-dim); overflow-wrap: anywhere; }
 
   .tabela-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 8px; }
-  table.grade { width: 100%; min-width: 960px; border-collapse: collapse; font-size: 0.82rem; }
+  table.grade { width: 100%; min-width: 1100px; border-collapse: collapse; font-size: 0.82rem; }
   /* A linha inteira abre o detalhe da demanda. */
   table.grade tbody tr { cursor: pointer; }
   table.grade tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -154,6 +154,16 @@
   .status.homologacao { background: var(--accent-soft); color: var(--accent); }
   .status.feita { background: var(--ok-soft); color: var(--ok); }
 
+  /* Responsável: na lista, o nome; no detalhe, o campo com Salvar. */
+  .resp { color: var(--ink); font-weight: 700; }
+  .resp-editor { display: flex; gap: 8px; flex-wrap: wrap; }
+  .resp-editor input { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 0.9rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+  .resp-editor input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .resp-msg { display: block; margin-top: 4px; font-size: 0.74rem; color: var(--ink-faint); min-height: 1em; }
+  .resp-msg.ok { color: var(--ok); }
+  .resp-msg.erro { color: var(--warn); }
+  .resp-quem { display: block; font-size: 0.72rem; color: var(--ink-faint); }
+
   /* Fase (F1..F7) e PF: o código em destaque, o nome/situação logo abaixo. */
   td.fase, td.pf { white-space: nowrap; }
   td.pf { text-align: right; font-variant-numeric: tabular-nums; }
@@ -204,6 +214,7 @@
     <div class="barra" id="barra">
       <span class="par"><label for="selStatus">Status</label><select id="selStatus"><option value="">Todas</option></select></span>
       <span class="par"><label for="selFase">Fase</label><select id="selFase"><option value="">Todas</option></select></span>
+      <span class="par"><label for="selResp">Responsável</label><select id="selResp"><option value="">Todos</option></select></span>
       <span class="par"><label for="selGestor">Gestor de negócio</label><select id="selGestor"><option value="">Todos</option></select></span>
       <span class="par"><label for="busca">Busca</label><input id="busca" type="search" maxlength="80" placeholder="Número ou resumo"></span>
       <span class="empurra">
@@ -242,6 +253,8 @@
     var selStatus = document.getElementById('selStatus');
     var selGestor = document.getElementById('selGestor');
     var selFase = document.getElementById('selFase');
+    var selResp = document.getElementById('selResp');
+    var SEM_RESP = '-'; // valor do filtro para "sem responsável"
     var elSomaPf = document.getElementById('somaPf');
     var elBusca = document.getElementById('busca');
     var elLista = document.getElementById('lista');
@@ -296,6 +309,7 @@
       { id: 'fase', rotulo: 'Fase' },
       { id: 'pf', rotulo: 'PF' },
       { id: 'resumo', rotulo: 'Resumo' },
+      { id: 'responsavel', rotulo: 'Responsável' },
       { id: 'gestor', rotulo: 'Gestor de negócio' },
       { id: 'dataSolicitacao', rotulo: 'Solicitada em' }
     ];
@@ -315,6 +329,7 @@
       filtroStatus: '',            // código do status; vazio = todas
       filtroGestor: '',            // nome do gestor; vazio = todos
       filtroFase: '',              // F1..F7, SEM_FASE; vazio = todas
+      filtroResp: '',              // nome, SEM_RESP; vazio = todos
       termo: '',
       ordem: { coluna: 'status', sentido: 1 },
       pagina: 1,
@@ -390,16 +405,20 @@
     function doGestor(s) { return !estado.filtroGestor || s.gestor === estado.filtroGestor; }
     function codigoFase(s) { return s.fase ? s.fase.codigo : SEM_FASE; }
     function daFase(s) { return !estado.filtroFase || codigoFase(s) === estado.filtroFase; }
+    function doResp(s) {
+      if (!estado.filtroResp) return true;
+      return estado.filtroResp === SEM_RESP ? !s.responsavel : s.responsavel === estado.filtroResp;
+    }
     function daBusca(s) {
       var termo = semAcento(estado.termo.trim());
-      return !termo || semAcento(s.numero + ' ' + s.resumo).indexOf(termo) >= 0;
+      return !termo || semAcento(s.numero + ' ' + s.resumo + ' ' + (s.responsavel || '')).indexOf(termo) >= 0;
     }
     function primeiraMaiuscula(t) { return t.charAt(0) + t.slice(1).toLowerCase(); }
 
     /* Os dois selects, como em Expedições: a contagem fica na própria opção
      * ("Em execução (17)") e respeita o gestor escolhido e a busca. */
     function renderFiltros() {
-      var base = estado.solicitacoes.filter(function (s) { return doGestor(s) && daFase(s) && daBusca(s); });
+      var base = estado.solicitacoes.filter(function (s) { return doGestor(s) && daFase(s) && doResp(s) && daBusca(s); });
       var mapa = {};
       estado.solicitacoes.forEach(function (s) {
         if (!mapa[s.statusCodigo]) mapa[s.statusCodigo] = { codigo: s.statusCodigo, nome: s.status, n: 0 };
@@ -423,7 +442,7 @@
 
       // Fase: contagem respeita status, gestor e busca (não a própria fase).
       var baseFase = estado.solicitacoes.filter(function (s) {
-        return (!estado.filtroStatus || s.statusCodigo === estado.filtroStatus) && doGestor(s) && daBusca(s);
+        return (!estado.filtroStatus || s.statusCodigo === estado.filtroStatus) && doGestor(s) && doResp(s) && daBusca(s);
       });
       var porFase = {};
       estado.solicitacoes.forEach(function (s) { porFase[codigoFase(s)] = 0; });
@@ -439,8 +458,16 @@
         return opcaoFase(c, c + (f ? ' · ' + f.nome : ''));
       }).join('') + (SEM_FASE in porFase ? opcaoFase(SEM_FASE, 'Ainda sem fase') : '');
 
+      // Responsável: nomes já escolhidos, mais "Sem responsável".
+      var resps = {}, semResp = false;
+      estado.solicitacoes.forEach(function (s) { if (s.responsavel) resps[s.responsavel] = true; else semResp = true; });
+      if (estado.filtroResp && estado.filtroResp !== SEM_RESP && !resps[estado.filtroResp]) estado.filtroResp = '';
+      selResp.innerHTML = '<option value="">Todos</option>' + Object.keys(resps).sort(function (a, b) { return a.localeCompare(b); }).map(function (n) {
+        return '<option value="' + esc(n) + '"' + (n === estado.filtroResp ? ' selected' : '') + '>' + esc(n) + '</option>';
+      }).join('') + (semResp ? '<option value="' + SEM_RESP + '"' + (estado.filtroResp === SEM_RESP ? ' selected' : '') + '>Sem responsável</option>' : '');
+
       var vazio = !estado.solicitacoes.length;
-      selStatus.disabled = vazio; selGestor.disabled = vazio; selFase.disabled = vazio; elBusca.disabled = vazio;
+      selStatus.disabled = vazio; selGestor.disabled = vazio; selFase.disabled = vazio; selResp.disabled = vazio; elBusca.disabled = vazio;
     }
 
     /* Soma de PF do que está no filtro (todas as páginas). */
@@ -458,7 +485,7 @@
     function visiveis() {
       var lista = estado.solicitacoes.filter(function (s) {
         if (estado.filtroStatus && s.statusCodigo !== estado.filtroStatus) return false;
-        return doGestor(s) && daFase(s) && daBusca(s);
+        return doGestor(s) && daFase(s) && doResp(s) && daBusca(s);
       });
       var col = estado.ordem.coluna;
       var sentido = estado.ordem.sentido;
@@ -467,7 +494,7 @@
         if (col === 'fase') return s.fase ? ordemFase(s.fase.codigo) : '';
         if (col === 'pf') return s.pf ? s.pf.valor : '';
         if (col === 'numero') return s.numero;
-        if (col === 'resumo' || col === 'gestor') return semAcento(s[col]);
+        if (col === 'resumo' || col === 'gestor' || col === 'responsavel') return semAcento(s[col]);
         return s[col] || ''; // datas AAAA-MM-DD e instante ISO ordenam como texto
       }
       return lista.sort(function (a, b) {
@@ -565,6 +592,7 @@
           '<td><span class="status ' + classeStatus(s.statusCodigo) + '">' + esc(s.status) + '</span></td>' +
           celulaFase(s) + celulaPf(s) +
           '<td class="resumo">' + esc(s.resumo) + '</td>' +
+          '<td class="gestor">' + (s.responsavel ? '<span class="resp">' + esc(s.responsavel) + '</span>' : '<span class="vazio-data">—</span>') + '</td>' +
           '<td class="gestor">' + esc(s.gestor) + '</td>' +
           celulaData(s.dataSolicitacao) + '</tr>';
       });
@@ -643,6 +671,55 @@
       return h;
     }
 
+    /* Responsável escolhido pela equipe: campo com sugestões (nomes já usados e
+     * os responsáveis técnicos do ACS) + Salvar. Vazio e Salvar = tirar. */
+    function editorResponsavel(s) {
+      var nomes = {};
+      estado.solicitacoes.forEach(function (x) { if (x.responsavel) nomes[x.responsavel] = true; if (x.responsavelTecnico) nomes[x.responsavelTecnico] = true; });
+      var quem = s.responsavel && s.responsavelPor
+        ? '<span class="resp-quem">Escolhido por ' + esc(s.responsavelPor) + (s.responsavelEm ? ' em ' + esc(dataHora(s.responsavelEm)) : '') + '</span>' : '';
+      return '<div class="resp-editor"><input id="detResp" type="text" maxlength="80" list="listaResp" autocomplete="off" placeholder="Nome de quem cuida da demanda" value="' + esc(s.responsavel) + '">' +
+        '<datalist id="listaResp">' + Object.keys(nomes).sort(function (a, b) { return a.localeCompare(b); }).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+        '<button type="button" class="btn destaque" data-salvar-resp="' + esc(s.numero) + '">Salvar</button></div>' +
+        '<span class="resp-msg" id="detRespMsg" aria-live="polite"></span>' + quem;
+    }
+
+    function salvarResponsavel(numero, botao) {
+      var campoResp = document.getElementById('detResp');
+      var msg = document.getElementById('detRespMsg');
+      var nome = campoResp.value.replace(/\s+/g, ' ').trim();
+      botao.disabled = true;
+      msg.textContent = 'Salvando…';
+      msg.className = 'resp-msg';
+      pedirJson('/api/acs/' + encodeURIComponent(numero) + '/responsavel', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responsavel: nome })
+      }).then(function (x) {
+        botao.disabled = false;
+        if (!x) return;
+        if (!x.ok) { msg.textContent = (x.j && x.j.erro) || 'Não foi possível salvar.'; msg.className = 'resp-msg erro'; return; }
+        estado.solicitacoes.forEach(function (s) {
+          if (String(s.numero) === String(numero)) { s.responsavel = x.j.responsavel; s.responsavelPor = x.j.responsavelPor; s.responsavelEm = new Date().toISOString(); }
+        });
+        renderLista();
+        msg.textContent = x.j.responsavel ? 'Salvo.' : 'Responsável removido.';
+        msg.className = 'resp-msg ok';
+      }).catch(function () {
+        botao.disabled = false;
+        msg.textContent = 'Sem conexão com o servidor. Tente de novo.';
+        msg.className = 'resp-msg erro';
+      });
+    }
+    document.getElementById('detCorpo').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-salvar-resp]');
+      if (b) salvarResponsavel(b.getAttribute('data-salvar-resp'), b);
+    });
+    document.getElementById('detCorpo').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.target.id !== 'detResp') return;
+      e.preventDefault();
+      var b = document.querySelector('button[data-salvar-resp]');
+      if (b && !b.disabled) salvarResponsavel(b.getAttribute('data-salvar-resp'), b);
+    });
+
     function abrirDetalhe(numero) {
       var s = null;
       estado.solicitacoes.forEach(function (x) { if (String(x.numero) === String(numero)) s = x; });
@@ -656,6 +733,8 @@
           campo('Nº ACS', esc(s.numero)) +
           campo('Status', '<span class="status ' + classeStatus(s.statusCodigo) + '">' + esc(s.status) + '</span>') +
           campo('Resumo', s.resumo ? '<div class="det-resumo">' + esc(s.resumo) + '</div>' : '', true) +
+          campo('Responsável', editorResponsavel(s), true) +
+          campo('Responsável técnico no ACS', s.responsavelTecnico ? esc(s.responsavelTecnico) : (s.detalheEm ? '' : '<span class="vazio-data">Chega na próxima coleta</span>')) +
           campo('Gestor de negócio', esc(s.gestor)) +
           campo('Sistema', esc(s.sistema)) +
           campo('Solicitada em', dataOuVazio(s.dataSolicitacao, 'Não informado')) +
@@ -682,6 +761,7 @@
     selStatus.addEventListener('change', function () { estado.filtroStatus = selStatus.value; filtrou(); selStatus.focus(); });
     selGestor.addEventListener('change', function () { estado.filtroGestor = selGestor.value; filtrou(); selGestor.focus(); });
     selFase.addEventListener('change', function () { estado.filtroFase = selFase.value; filtrou(); selFase.focus(); });
+    selResp.addEventListener('change', function () { estado.filtroResp = selResp.value; filtrou(); selResp.focus(); });
     elBusca.addEventListener('input', function () { estado.termo = elBusca.value; filtrou(); });
     elLista.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-ordem]');

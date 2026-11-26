@@ -247,3 +247,34 @@ describe('tela Produção PF — só a equipe vê', () => {
     assert.strictEqual(r.status, 503);
   });
 });
+
+describe('responsável da demanda — só a equipe grava', () => {
+  const corpo = (nome) => ({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responsavel: nome }) });
+
+  test('sem sessão 401; BRB e TOTVS 403', async () => {
+    assert.strictEqual((await pedir('/api/acs/20990101001/responsavel', corpo('Fulano'))).status, 401);
+    for (const email of DE_FORA) {
+      const r = await pedir('/api/acs/20990101001/responsavel', { ...corpo('Fulano'), headers: { 'Content-Type': 'application/json', Cookie: cookie(email) } });
+      assert.strictEqual(r.status, 403, email);
+    }
+  });
+
+  test('equipe: número ou nome inválidos dão 400 antes do banco', async () => {
+    const h = { 'Content-Type': 'application/json', Cookie: cookie(EQUIPE[0]) };
+    for (const [caminho, nome] of [['/api/acs/abc/responsavel', 'Fulano'], ['/api/acs/0/responsavel', 'Fulano'], ['/api/acs/20990101001/responsavel', '<script>']]) {
+      const r = await pedir(caminho, { ...corpo(nome), headers: h });
+      assert.strictEqual(r.status, 400, caminho + ' ' + nome);
+    }
+  });
+
+  test('equipe com pedido válido passa do portão (banco fora do ar: 500 sem vazar detalhe)', async () => {
+    const r = await pedir('/api/acs/20990101001/responsavel', { ...corpo('Fulano'), headers: { 'Content-Type': 'application/json', Cookie: cookie(EQUIPE[1]) } });
+    assert.strictEqual(r.status, 500);
+    assert.ok(!vazamento.test(JSON.stringify(await r.json())));
+  });
+
+  test('a tela escapa os nomes de responsável', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'paginas', 'demandas-acs.html'), 'utf8');
+    for (const campo of ['s.responsavel', 's.responsavelTecnico', 's.responsavelPor']) assert.ok(html.includes(`esc(${campo})`), `${campo} sem esc()`);
+  });
+});

@@ -17,9 +17,9 @@ const {
   criarItemExpedicao, atualizarItemExpedicao, atualizarObservacaoItem, removerItemExpedicao, registrarGravacaoJira,
   listarSolicitacoesAcs, lerEstadoColetaAcs, gravarCargaAcs, registrarFalhaColetaAcs, pedirAtualizacaoAcs,
   listarEvidencias, lerEvidencia, criarEvidencia, atualizarEvidencia, removerEvidencia,
-  gravarImagemEvidencia, lerImagemEvidencia, gravarExtrasAcs, lerProducaoAcs
+  gravarImagemEvidencia, lerImagemEvidencia, gravarExtrasAcs, lerProducaoAcs, definirResponsavelAcs
 } = require('./supabase');
-const { normalizarCarga, normalizarExtras, normalizarErroColetor, situacaoColeta, deveColetar, conferirAssinatura } = require('./acs');
+const { normalizarCarga, normalizarExtras, normalizarResponsavel, normalizarErroColetor, situacaoColeta, deveColetar, conferirAssinatura } = require('./acs');
 const { montarProducao } = require('./producao');
 const { podeGravarJira, lerCampos, validarPedido, gravarCampo, adfParaTexto } = require('./gravarJira');
 const {
@@ -465,6 +465,23 @@ app.post('/api/acs/atualizar', exigirSessaoApi, exigirEditorApi, async (req, res
   if (!r.ok) return res.status(500).json({ erro: 'Não foi possível registrar o pedido de atualização.' });
   if (!r.jaPedido) console.log(`[acs] ${req.usuario.email} pediu atualização`);
   res.status(r.jaPedido ? 200 : 201).json({ pedido: r.pedido, jaPedido: r.jaPedido });
+});
+
+// Responsável da demanda, escolhido pela equipe (pode ser diferente do
+// responsável técnico que está no ACS). Corpo: { responsavel: "Nome" }; vazio tira.
+app.put('/api/acs/:numero/responsavel', exigirSessaoApi, exigirEditorApi, async (req, res) => {
+  const numero = Number(req.params.numero);
+  if (!/^\d{1,15}$/.test(req.params.numero) || !Number.isSafeInteger(numero) || numero <= 0) {
+    return res.status(400).json({ erro: 'Número de demanda inválido.' });
+  }
+  const n = normalizarResponsavel(req.body);
+  if (!n.ok) return res.status(400).json({ erro: n.erro });
+  const r = await definirResponsavelAcs(numero, n.responsavel, req.usuario.email);
+  if (r.semTabela) return res.status(503).json({ erro: 'O responsável ainda não foi ativado no banco (falta rodar supabase-acs-responsavel.sql).', semTabela: true });
+  if (r.naoEncontrada) return res.status(404).json({ erro: 'Demanda não encontrada.' });
+  if (!r.ok) return res.status(500).json({ erro: 'Não foi possível salvar o responsável.' });
+  console.log(`[acs] ${req.usuario.email} definiu o responsável da ${numero}: ${n.responsavel || '(nenhum)'}`);
+  res.json({ ok: true, responsavel: n.responsavel, responsavelPor: n.responsavel ? req.usuario.email.toLowerCase() : null });
 });
 
 /* ---- coletor do ACS (não exige sessão - exige a assinatura do coletor) ----

@@ -496,3 +496,32 @@ describe('extras da carga — implantadas, sustentação, contrato', () => {
     assert.deepStrictEqual(normalizarExtras({ solicitacoes: [] }), { implantadas: null, sustentacoes: null, contrato: null });
   });
 });
+
+// ---- responsável da demanda ----
+
+const { normalizarResponsavel } = require('../acs');
+
+describe('responsável — o escolhido pela equipe e o técnico do ACS', () => {
+  test('nome limpo (espaços sobrando saem); vazio = tirar o responsável', () => {
+    assert.deepStrictEqual(normalizarResponsavel({ responsavel: '  Marcelo   Alves ' }), { ok: true, responsavel: 'Marcelo Alves' });
+    assert.deepStrictEqual(normalizarResponsavel({ responsavel: '' }), { ok: true, responsavel: '' });
+  });
+  test('sem o campo, com HTML, com quebra de linha ou grande demais: recusa', () => {
+    for (const corpo of [{}, null, { responsavel: 5 }, { responsavel: '<b>x</b>' }, { responsavel: 'a\nb' }, { responsavel: 'x'.repeat(81) }]) {
+      assert.strictEqual(normalizarResponsavel(corpo).ok, false, JSON.stringify(corpo));
+    }
+  });
+  test('o coletor manda o responsável técnico junto do detalhe', () => {
+    const r = normalizarSolicitacao(bruta({ FASES: [], METRICAS: [], COORDENACAO: 'GENED', RESPONSAVEL_TECNICO: 'FULANO TECNICO' }));
+    assert.strictEqual(r.linha.responsavel_tecnico, 'FULANO TECNICO');
+  });
+  test('deLinhaAcs: os dois responsáveis lado a lado, vazios quando não há', () => {
+    const s = deLinhaAcs({ numero: 1, status_codigo: 'X', status: 'EM EXECUÇÃO', responsavel_tecnico: 'FULANO TECNICO', responsavel: 'Ciclano', responsavel_por: 'a@dimensa.com.br' });
+    assert.strictEqual(s.responsavelTecnico, 'FULANO TECNICO');
+    assert.strictEqual(s.responsavel, 'Ciclano');
+    assert.strictEqual(s.responsavelPor, 'a@dimensa.com.br');
+    const vazio = deLinhaAcs({ numero: 2, status_codigo: 'X', status: 'EM EXECUÇÃO' });
+    assert.strictEqual(vazio.responsavel, '');
+    assert.strictEqual(vazio.responsavelTecnico, '');
+  });
+});
