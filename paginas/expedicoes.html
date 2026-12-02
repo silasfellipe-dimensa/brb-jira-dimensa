@@ -1187,9 +1187,15 @@
         // Tudo de novo, ignorando o cache do Jira: as expedições (o que outra
         // pessoa mudou), os responsáveis, os itens do Jira e as sugestões da
         // "Nova expedição". Se falhar, o botão volta - nunca fica preso.
+        // Antes, renova a cópia do quadro (/api/atualizar, o mesmo do Kanban):
+        // as sugestões vêm dela, e sem isso uma task que acabou de entrar na
+        // sprint só aparecia no cron das 8h. Best-effort: se o Jira falhar
+        // aqui, a lista carrega com a cópia que já existe.
         b.disabled = true; b.textContent = 'Atualizando…';
         estado.opcoes = null;
-        carregar(true).then(function (ok) {
+        chamar('POST', '/api/atualizar').catch(function () { return null; }).then(function () {
+          return carregar(true);
+        }).then(function (ok) {
           if (estado.novoAberto) carregarOpcoes();
           if (!ok) { b.disabled = false; b.innerHTML = ICONE_ATUALIZAR + 'Atualizar'; situacao.erroCarga = true; renderSituacao(); }
         });
