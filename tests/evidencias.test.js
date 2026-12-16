@@ -560,6 +560,13 @@ describe('rotas de evidências: todos veem, só a equipe mexe', () => {
     assert.strictEqual((await pedir('/api/evidencias/1/imagens/img1')).status, 401);
   });
 
+  test('a política de segurança deixa mostrar a prévia local das imagens escolhidas (blob:)', async () => {
+    const csp = (await pedir('/evidencias')).headers.get('content-security-policy') || '';
+    const img = (csp.match(/img-src([^;]*)/) || ['', ''])[1];
+    assert.match(img, /\bblob:/, 'sem blob: as imagens adicionais aparecem quebradas antes de salvar');
+    assert.doesNotMatch(csp.match(/script-src([^;]*)/)[1], /blob:/);
+  });
+
   test('o BRB abre a tela', async () => {
     const r = await pedir('/evidencias', { headers: { Cookie: cookie('cliente@brb.com.br') } });
     assert.strictEqual(r.status, 200);
