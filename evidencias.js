@@ -21,6 +21,12 @@ const RE_CICLO = /^[A-Z][A-Z0-9_]{1,30}-R\d{1,7}$/;
 const RE_CASO = /^[A-Z][A-Z0-9_]{1,30}-T\d{1,7}$/;
 const RE_ISSUE = /^[A-Z][A-Z0-9_]{1,30}-\d{1,7}$/;
 const RE_REF = /^img\d{1,4}$/;
+// Imagens das "Informações adicionais" (enviadas pela pessoa, não vêm do
+// Zephyr): img5000 a img9999. As do relatório vão de img1 a img400 (MAX_IMAGENS),
+// então nunca se cruzam - e cabem no mesmo check da tabela evidencia_imagens.
+const RE_REF_ADICIONAL = /^img[5-9]\d{3}$/;
+const MAX_ADICIONAIS = 30;
+const MAX_IMAGENS_ADICIONAIS = 20;
 const RE_DATA = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 const STATUS = ['sucesso', 'falha', 'bloqueado', 'andamento', 'nao_executado', 'concluido', 'outro', ''];
 
@@ -119,6 +125,32 @@ function normalizarRelatorio(r) {
   };
 }
 
+/** "Informações adicionais" (fim do relatório): blocos de texto e imagens, na
+ * ordem em que a pessoa montou. -> { ok, adicionais } ou { ok:false, erro }.
+ * Texto vazio some; ref fora da faixa ou repetida dá erro (não é descartada em
+ * silêncio, senão a imagem enviada depois ficaria órfã). */
+function normalizarAdicionais(v) {
+  if (v === undefined || v === null) return { ok: true, adicionais: [] };
+  if (!Array.isArray(v)) return { ok: false, erro: 'Informações adicionais inválidas.' };
+  if (v.length > MAX_ADICIONAIS) return { ok: false, erro: `No máximo ${MAX_ADICIONAIS} informações adicionais.` };
+  const refs = new Set();
+  const adicionais = [];
+  for (const b of v) {
+    if (b && b.tipo === 'texto') {
+      const texto = txt(b.texto, MAX_OBSERVACOES);
+      if (texto) adicionais.push({ tipo: 'texto', texto });
+    } else if (b && b.tipo === 'imagem') {
+      if (typeof b.ref !== 'string' || !RE_REF_ADICIONAL.test(b.ref) || refs.has(b.ref)) return { ok: false, erro: 'Imagem adicional inválida.' };
+      refs.add(b.ref);
+      adicionais.push({ tipo: 'imagem', ref: b.ref, legenda: txt(b.legenda, 200) });
+    } else {
+      return { ok: false, erro: 'Informações adicionais inválidas.' };
+    }
+  }
+  if (refs.size > MAX_IMAGENS_ADICIONAIS) return { ok: false, erro: `No máximo ${MAX_IMAGENS_ADICIONAIS} imagens adicionais.` };
+  return { ok: true, adicionais };
+}
+
 /** Campos que a pessoa digita (no cadastro e na edição). Só os que vierem. */
 const CAMPOS_EDITAVEIS = {
   titulo: (v) => txt(v, MAX_TEXTO_CURTO),
@@ -150,8 +182,11 @@ function normalizarNovaEvidencia(corpo) {
   if (!c.ok) return c;
   const r = normalizarRelatorio(corpo && corpo.relatorio);
   if (!r.ok) return r;
+  const a = normalizarAdicionais(corpo && corpo.adicionais);
+  if (!a.ok) return a;
   const reg = c.registro;
   const rel = r.relatorio;
+  if (a.adicionais.length) rel.adicionais = a.adicionais;
   if (!reg.titulo) reg.titulo = rel.ciclo.nome || rel.ciclo.chave;
   if (!reg.jira) {
     // a task coberta pelos casos (a mais citada), se o relatório tiver
@@ -227,13 +262,26 @@ function deLinhaEvidencia(l, comDados) {
   return e;
 }
 
-/** Refs que o relatório gravado usa (para aceitar só essas no upload). */
+/** Refs que o relatório gravado usa - prints do Zephyr e imagens das
+ * informações adicionais (para aceitar só essas no upload). */
 function refsDoRelatorio(dados) {
   const refs = new Set();
   ((dados && dados.casos) || []).forEach((c) => (c.passos || []).forEach((p) => (p.imagens || []).forEach((im) => {
     if (im && RE_REF.test(im.ref || '')) refs.add(im.ref);
   })));
+  ((dados && dados.adicionais) || []).forEach((b) => {
+    if (b && b.tipo === 'imagem' && RE_REF_ADICIONAL.test(b.ref || '')) refs.add(b.ref);
+  });
   return refs;
+}
+
+/** Edição: troca só as informações adicionais dentro de "dados" (o relatório
+ * do Zephyr não muda). -> novo "dados". */
+function dadosComAdicionais(dados, adicionais) {
+  const novo = { ...(dados || {}) };
+  if (adicionais.length) novo.adicionais = adicionais;
+  else delete novo.adicionais;
+  return novo;
 }
 
 // ---------- Task do Jira (busca enquanto digita e o que vem dela) ----------
@@ -303,6 +351,7 @@ module.exports = {
   MAX_BYTES_IMAGEM, PROJETO_JIRA, MAX_SUGESTOES,
   termoBuscaTask, jqlBuscaTask, deTaskJira, sugestoesTask, versoesDe,
   normalizarAcs, normalizarJira, normalizarRelatorio, normalizarCampos, normalizarNovaEvidencia,
+  normalizarAdicionais, dadosComAdicionais, MAX_ADICIONAIS, MAX_IMAGENS_ADICIONAIS,
   idEvidencia, refImagem, tipoDaImagem, deLinhaEvidencia, refsDoRelatorio,
   codigoStatus, resultadoGeral, acsDoTitulo
 };

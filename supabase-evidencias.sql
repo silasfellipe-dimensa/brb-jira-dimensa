@@ -7,6 +7,9 @@
 -- Quem lê e grava é só o servidor (service_role): RLS ligado e nenhuma
 -- policy, então a chave pública não enxerga nada - igual às outras tabelas.
 -- Remover é lógico (removido = true).
+-- "Informações adicionais" (textos e imagens que a pessoa acrescenta no fim do
+-- relatório) ficam em dados.adicionais; as imagens delas usam refs img5000 a
+-- img9999 nesta mesma tabela de imagens. Nada a rodar para isso.
 
 create table if not exists public.evidencias (
   id bigint generated always as identity primary key,

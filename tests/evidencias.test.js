@@ -439,6 +439,70 @@ describe('evidencias.js: o servidor não confia no JSON do navegador', () => {
 
 // ---------- rotas ----------
 
+describe('informações adicionais (textos e imagens no fim do relatório)', () => {
+  const lido = L.lerArquivo(mhtml()).relatorio;
+
+  test('textos e imagens na ordem, texto vazio some, legenda e texto limpos', () => {
+    const a = E.normalizarAdicionais([
+      { tipo: 'texto', texto: '  Massa de teste: CPF 000\u0007  ' },
+      { tipo: 'texto', texto: '   ' },
+      { tipo: 'imagem', ref: 'img5001', legenda: 'Tela final', extra: 'x' },
+      { tipo: 'texto', texto: 'Depois da imagem' }
+    ]);
+    assert.strictEqual(a.ok, true, a.erro);
+    assert.deepStrictEqual(a.adicionais, [
+      { tipo: 'texto', texto: 'Massa de teste: CPF 000' },
+      { tipo: 'imagem', ref: 'img5001', legenda: 'Tela final' },
+      { tipo: 'texto', texto: 'Depois da imagem' }
+    ]);
+    assert.deepStrictEqual(E.normalizarAdicionais(undefined), { ok: true, adicionais: [] });
+  });
+
+  test('imagem com ref do Zephyr, fora da faixa ou repetida é recusada; tipo estranho também', () => {
+    assert.strictEqual(E.normalizarAdicionais([{ tipo: 'imagem', ref: 'img1' }]).ok, false);
+    assert.strictEqual(E.normalizarAdicionais([{ tipo: 'imagem', ref: 'img4999' }]).ok, false);
+    assert.strictEqual(E.normalizarAdicionais([{ tipo: 'imagem', ref: '../x' }]).ok, false);
+    assert.strictEqual(E.normalizarAdicionais([{ tipo: 'imagem', ref: 'img5001' }, { tipo: 'imagem', ref: 'img5001' }]).ok, false);
+    assert.strictEqual(E.normalizarAdicionais([{ tipo: 'html', texto: '<b>' }]).ok, false);
+    assert.strictEqual(E.normalizarAdicionais('texto').ok, false);
+  });
+
+  test('limites: blocos e imagens', () => {
+    const textos = Array.from({ length: E.MAX_ADICIONAIS + 1 }, () => ({ tipo: 'texto', texto: 'a' }));
+    assert.strictEqual(E.normalizarAdicionais(textos).ok, false);
+    const imgs = Array.from({ length: E.MAX_IMAGENS_ADICIONAIS + 1 }, (_, i) => ({ tipo: 'imagem', ref: 'img' + (5001 + i) }));
+    assert.strictEqual(E.normalizarAdicionais(imgs).ok, false);
+  });
+
+  test('na criação entram em dados.adicionais e o upload aceita as refs delas', () => {
+    const n = E.normalizarNovaEvidencia({ relatorio: lido, adicionais: [{ tipo: 'texto', texto: 'Obs extra' }, { tipo: 'imagem', ref: 'img5001', legenda: '' }] });
+    assert.strictEqual(n.ok, true, n.erro);
+    assert.deepStrictEqual(n.linha.dados.adicionais, [{ tipo: 'texto', texto: 'Obs extra' }, { tipo: 'imagem', ref: 'img5001', legenda: '' }]);
+    const refs = E.refsDoRelatorio(n.linha.dados);
+    assert.ok(refs.has('img1') && refs.has('img5001'));
+    assert.ok(!refs.has('img5002'));
+    assert.strictEqual(E.normalizarNovaEvidencia({ relatorio: lido }).linha.dados.adicionais, undefined);
+    assert.strictEqual(E.normalizarNovaEvidencia({ relatorio: lido, adicionais: [{ tipo: 'imagem', ref: 'img2' }] }).ok, false);
+  });
+
+  test('na edição só as adicionais mudam dentro de dados; lista vazia tira a chave', () => {
+    const dados = { ciclo: { chave: 'PROJ-R9' }, casos: [{ chave: 'PROJ-T1' }], adicionais: [{ tipo: 'texto', texto: 'velho' }] };
+    const novo = E.dadosComAdicionais(dados, [{ tipo: 'texto', texto: 'novo' }]);
+    assert.deepStrictEqual(novo, { ciclo: dados.ciclo, casos: dados.casos, adicionais: [{ tipo: 'texto', texto: 'novo' }] });
+    assert.deepStrictEqual(dados.adicionais, [{ tipo: 'texto', texto: 'velho' }], 'não mexe no original');
+    assert.ok(!('adicionais' in E.dadosComAdicionais(dados, [])));
+  });
+
+  test('a tela tem a seção, os botões e a seção no fim do relatório', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'paginas', 'evidencias.html'), 'utf8');
+    assert.ok(html.includes('+ Adicionar informação'));
+    assert.ok(html.includes('+ Adicionar imagem'));
+    assert.ok(html.includes('Informações adicionais</h2>'));
+    assert.ok(html.includes("adicionais: lerAdicionais('n')"));
+    assert.ok(html.includes("adicionais: lerAdicionais('e')"));
+  });
+});
+
 describe('task do Jira: busca enquanto digita e o que vem dela', () => {
   test('chave inteira, só o número ou título; curto demais não busca', () => {
     assert.deepStrictEqual(E.termoBuscaTask('jdcbbrb-0201'), { termo: 'jdcbbrb-0201', chave: 'JDCBBRB-201' });
@@ -517,6 +581,9 @@ describe('rotas de evidências: todos veem, só a equipe mexe', () => {
     assert.strictEqual((await pedir('/api/evidencias', { method: 'POST', headers: h, body: '{"relatorio":{}}' })).status, 400);
     assert.strictEqual((await pedir('/api/evidencias/abc', { method: 'PATCH', headers: h, body: '{"titulo":"x"}' })).status, 400);
     assert.strictEqual((await pedir('/api/evidencias/1', { method: 'PATCH', headers: h, body: '{"acs":"123"}' })).status, 400);
+    // informações adicionais inválidas param antes de ler a evidência no banco
+    assert.strictEqual((await pedir('/api/evidencias/1', { method: 'PATCH', headers: h, body: '{"adicionais":[{"tipo":"imagem","ref":"img1"}]}' })).status, 400);
+    assert.strictEqual((await pedir('/api/evidencias/1', { method: 'PATCH', headers: h, body: '{"adicionais":"x"}' })).status, 400);
     assert.strictEqual((await pedir('/api/evidencias/jira/nao-e-chave', { headers: h })).status, 400);
     const naoImagem = await pedir('/api/evidencias/1/imagens/img1', { method: 'PUT', headers: { Cookie: h.Cookie, 'Content-Type': 'image/png' }, body: '<svg></svg>' });
     assert.strictEqual(naoImagem.status, 400);

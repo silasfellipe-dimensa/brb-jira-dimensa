@@ -139,6 +139,21 @@
   .form .dica.ok { color: var(--ok); }
   .form .dica.erro { color: var(--warn); }
   .form .linha2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  /* Informações adicionais (blocos de texto e imagens no fim do relatório) */
+  .adic-sec { border-top: 1px solid var(--line-soft); padding-top: 12px; }
+  .adic-sec .dica { margin: 0 0 8px; }
+  .adic-lista { display: grid; gap: 8px; }
+  .adic-item { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); }
+  .adic-item textarea { min-height: 70px; border: 0; padding: 4px 28px 4px 4px; background: transparent; }
+  .adic-item textarea:focus { box-shadow: none; }
+  .adic-item .adic-img { display: flex; gap: 10px; align-items: center; padding-right: 26px; }
+  .adic-item .adic-img img { width: 72px; height: 54px; object-fit: cover; border-radius: 4px; background: var(--line-soft); flex: none; }
+  .adic-item .adic-img .sem { width: 72px; height: 54px; border-radius: 4px; background: var(--line-soft); flex: none; display: grid; place-items: center; font-size: 0.62rem; color: var(--ink-faint); text-align: center; }
+  .adic-item .adic-img input { flex: 1; min-width: 0; }
+  .adic-item .remover { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-faint); font-size: 1rem; line-height: 1; cursor: pointer; }
+  .adic-item .remover:hover { background: var(--line-soft); color: var(--warn); }
+  .adic-botoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .adic-botoes .btn { font-size: 0.78rem; padding: 6px 10px; }
   .form .com-botao { display: flex; gap: 6px; }
   .form .com-botao input { flex: 1; }
   .form .com-botao { position: relative; }
@@ -247,6 +262,8 @@
   figure.f-fig figcaption b { color: var(--f-grafite); }
   .f-sem-img { padding: 18px; text-align: center; color: var(--f-cinza); font-size: 8.5pt; background: var(--f-suave); }
   .f-obs { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .f-adic-texto + .f-adic-texto, .f-adic-fig + .f-adic-texto { margin-top: 10px; }
+  .f-adic-texto + .f-adic-fig, .f-adic-fig + .f-adic-fig { margin-top: 10px; }
   .f-rodape { margin-top: 22px; padding-top: 7px; border-top: 1px solid var(--f-linha); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 8pt; color: var(--f-cinza); }
 
   .lb { position: fixed; inset: 0; background: rgba(15,17,23,.9); z-index: 60; display: none; place-items: center; padding: 24px; cursor: zoom-out; }
@@ -464,6 +481,8 @@
     var ambientes = ev.ambiente || casos.map(function (c) { return c.ambiente; }).filter(function (a, i, l) { return a && l.indexOf(a) === i; }).join(', ');
     var totalImg = 0;
     casos.forEach(function (c) { c.passos.forEach(function (p) { totalImg += p.imagens.length; }); });
+    var adicionais = d.adicionais || [];
+    adicionais.forEach(function (b) { if (b.tipo === 'imagem') totalImg++; });
     function campo(rot, valor) {
       return '<div><dt>' + rot + '</dt><dd>' + (valor ? esc(valor) : '<span class="vz">Não informado</span>') + '</dd></div>';
     }
@@ -538,7 +557,19 @@
     });
     h += '</section>';
 
-    if (ev.observacoes) h += '<section class="f-secao"><h2><span class="n">5</span>Observações</h2><div class="f-obs">' + esc(ev.observacoes) + '</div></section>';
+    var secao = 5;
+    if (ev.observacoes) h += '<section class="f-secao"><h2><span class="n">' + (secao++) + '</span>Observações</h2><div class="f-obs">' + esc(ev.observacoes) + '</div></section>';
+    if (adicionais.length) {
+      h += '<section class="f-secao f-adic"><h2><span class="n">' + secao + '</span>Informações adicionais</h2>';
+      adicionais.forEach(function (b) {
+        if (b.tipo === 'texto') { h += '<div class="f-obs f-adic-texto">' + esc(b.texto) + '</div>'; return; }
+        fig++;
+        var url = urlImagem(b.ref);
+        h += '<figure class="f-fig f-adic-fig">' + (url ? '<img src="' + esc(url) + '" alt="Figura ' + fig + '" loading="lazy">' : '<div class="f-sem-img">Imagem ainda não enviada</div>') +
+          '<figcaption><b>Figura ' + fig + '</b>' + (b.legenda ? ' — ' + esc(b.legenda) : '') + '</figcaption></figure>';
+      });
+      h += '</section>';
+    }
     h += '<div class="f-rodape"><span>Evertec · Documento de uso restrito</span><span>' + esc(num) + ' · ' + casos.length + ' casos · ' + totalImg + ' imagens</span></div>';
     return h;
   }
@@ -578,7 +609,116 @@
       '<div><label for="' + prefixo + 'Acs">ACS</label><input id="' + prefixo + 'Acs" inputmode="numeric" maxlength="11" placeholder="11 dígitos" value="' + esc(v.acs) + '"></div>' +
       '<div class="linha2"><div><label for="' + prefixo + 'Ambiente">Ambiente</label><input id="' + prefixo + 'Ambiente" maxlength="120" list="ambientesSugeridos" placeholder="ex.: Homologação" value="' + esc(v.ambiente) + '"></div>' +
         '<div><label for="' + prefixo + 'Versao">Versão / build</label><input id="' + prefixo + 'Versao" maxlength="120" placeholder="ex.: 6.3.1.0" value="' + esc(v.versao) + '"></div></div>' +
-      '<div><label for="' + prefixo + 'Obs">Observações para o cliente</label><textarea id="' + prefixo + 'Obs" maxlength="8000" placeholder="Riscos, limitações, pontos de atenção…">' + esc(v.observacoes) + '</textarea></div>';
+      '<div><label for="' + prefixo + 'Obs">Observações para o cliente</label><textarea id="' + prefixo + 'Obs" maxlength="8000" placeholder="Riscos, limitações, pontos de atenção…">' + esc(v.observacoes) + '</textarea></div>' +
+      '<div class="adic-sec"><label>Informações adicionais</label>' +
+        '<p class="dica">Textos e imagens que entram no fim do relatório, na ordem desta lista.</p>' +
+        '<div class="adic-lista" id="' + prefixo + 'Adicionais"></div>' +
+        '<div class="adic-botoes"><button type="button" class="btn" data-adic-texto="' + prefixo + '">+ Adicionar informação</button>' +
+        '<button type="button" class="btn" data-adic-imagem="' + prefixo + '">+ Adicionar imagem</button></div>' +
+        '<input type="file" id="' + prefixo + 'AdicArquivo" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>' +
+        '<div class="dica" id="' + prefixo + 'AdicDica"></div></div>';
+  }
+
+  /* =================== informações adicionais ===================
+   * estado.adic[prefixo] = blocos na ordem da tela:
+   *   { tipo: 'texto', texto } ou
+   *   { tipo: 'imagem', ref, legenda, url, arquivo? }  (arquivo = ainda não enviado)
+   * As imagens ganham ref img5001, img5002... (faixa só delas no servidor). */
+  var TIPOS_IMAGEM = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  var MAX_BYTES_IMAGEM = 4 * 1024 * 1024;
+  var MAX_ADICIONAIS = 30, MAX_IMAGENS_ADICIONAIS = 20;
+  estado.adic = { n: [], e: [] };
+
+  function iniciarAdicionais(prefixo, blocos, urlImagem) {
+    estado.adic[prefixo].forEach(function (b) { if (b.arquivo && b.url) URL.revokeObjectURL(b.url); });
+    estado.adic[prefixo] = (blocos || []).map(function (b) {
+      return b.tipo === 'imagem' ? { tipo: 'imagem', ref: b.ref, legenda: b.legenda || '', url: urlImagem ? urlImagem(b.ref) : '' } : { tipo: 'texto', texto: b.texto || '' };
+    });
+    renderAdicionais(prefixo);
+  }
+  function proximaRefAdicional(prefixo) {
+    var maior = 5000;
+    estado.adic[prefixo].forEach(function (b) { if (b.tipo === 'imagem') maior = Math.max(maior, Number(b.ref.slice(3))); });
+    return 'img' + (maior + 1);
+  }
+  function renderAdicionais(prefixo) {
+    var el = $('#' + prefixo + 'Adicionais');
+    if (!el) return;
+    el.innerHTML = estado.adic[prefixo].map(function (b, i) {
+      var x = '<button type="button" class="remover" data-adic-remover="' + i + '" title="Remover" aria-label="Remover">×</button>';
+      if (b.tipo === 'texto') {
+        return '<div class="adic-item"><textarea data-adic-i="' + i + '" maxlength="8000" placeholder="Escreva a informação…" aria-label="Informação adicional ' + (i + 1) + '">' + esc(b.texto) + '</textarea>' + x + '</div>';
+      }
+      return '<div class="adic-item"><div class="adic-img">' + (b.url ? '<img src="' + esc(b.url) + '" alt="">' : '<span class="sem">imagem não enviada</span>') +
+        '<input data-adic-i="' + i + '" maxlength="200" placeholder="Legenda (opcional)" value="' + esc(b.legenda) + '" aria-label="Legenda da imagem"></div>' + x + '</div>';
+    }).join('');
+  }
+  function lerAdicionais(prefixo) {
+    return estado.adic[prefixo].map(function (b) {
+      return b.tipo === 'imagem' ? { tipo: 'imagem', ref: b.ref, legenda: b.legenda.trim() } : { tipo: 'texto', texto: b.texto.trim() };
+    }).filter(function (b) { return b.tipo === 'imagem' || b.texto; });
+  }
+  function aposMudarAdicionais(prefixo) { if (prefixo === 'n') atualizarPreviaNova(); }
+  function dicaAdicionais(prefixo, t) { var d = $('#' + prefixo + 'AdicDica'); if (d) { d.className = t ? 'dica erro' : 'dica'; d.textContent = t || ''; } }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-adic-texto],[data-adic-imagem],[data-adic-remover]');
+    if (!t) return;
+    if (t.hasAttribute('data-adic-texto')) {
+      var p = t.getAttribute('data-adic-texto');
+      if (estado.adic[p].length >= MAX_ADICIONAIS) { dicaAdicionais(p, 'No máximo ' + MAX_ADICIONAIS + ' informações adicionais.'); return; }
+      dicaAdicionais(p, '');
+      estado.adic[p].push({ tipo: 'texto', texto: '' });
+      renderAdicionais(p);
+      var campos = $$('#' + p + 'Adicionais textarea');
+      if (campos.length) campos[campos.length - 1].focus();
+    } else if (t.hasAttribute('data-adic-imagem')) {
+      $('#' + t.getAttribute('data-adic-imagem') + 'AdicArquivo').click();
+    } else {
+      var lista = t.closest('.adic-lista');
+      var px = lista.id.replace(/Adicionais$/, '');
+      var b = estado.adic[px].splice(Number(t.getAttribute('data-adic-remover')), 1)[0];
+      if (b && b.arquivo && b.url) URL.revokeObjectURL(b.url);
+      dicaAdicionais(px, '');
+      renderAdicionais(px);
+      aposMudarAdicionais(px);
+    }
+  });
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el.hasAttribute || !el.hasAttribute('data-adic-i')) return;
+    var px = el.closest('.adic-lista').id.replace(/Adicionais$/, '');
+    var b = estado.adic[px][Number(el.getAttribute('data-adic-i'))];
+    if (!b) return;
+    if (b.tipo === 'texto') b.texto = el.value; else b.legenda = el.value;
+    aposMudarAdicionais(px);
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el.id || !/AdicArquivo$/.test(el.id)) return;
+    var px = el.id.replace(/AdicArquivo$/, '');
+    var recusadas = [];
+    Array.prototype.forEach.call(el.files || [], function (f) {
+      var imgs = estado.adic[px].filter(function (b) { return b.tipo === 'imagem'; }).length;
+      if (TIPOS_IMAGEM.indexOf(f.type) < 0) { recusadas.push(f.name + ' (não é PNG, JPEG, GIF ou WebP)'); return; }
+      if (f.size > MAX_BYTES_IMAGEM) { recusadas.push(f.name + ' (passa de 4 MB)'); return; }
+      if (imgs >= MAX_IMAGENS_ADICIONAIS || estado.adic[px].length >= MAX_ADICIONAIS) { recusadas.push(f.name + ' (limite de ' + MAX_IMAGENS_ADICIONAIS + ' imagens)'); return; }
+      estado.adic[px].push({ tipo: 'imagem', ref: proximaRefAdicional(px), legenda: '', url: URL.createObjectURL(f), arquivo: f });
+    });
+    el.value = '';
+    dicaAdicionais(px, recusadas.length ? 'Não entraram: ' + recusadas.join('; ') + '.' : '');
+    renderAdicionais(px);
+    aposMudarAdicionais(px);
+  });
+  /* Imagens adicionais ainda não enviadas -> itens para enviarItens. */
+  function pendentesAdicionais(prefixo) {
+    return estado.adic[prefixo].filter(function (b) { return b.tipo === 'imagem' && b.arquivo; })
+      .map(function (b) { return { ref: b.ref, tipo: b.arquivo.type, corpo: b.arquivo }; });
+  }
+  /* ref -> endereço local (prévia da evidência nova). */
+  function urlAdicionalLocal(prefixo, ref) {
+    var b = estado.adic[prefixo].filter(function (x) { return x.ref === ref; })[0];
+    return b ? b.url : '';
   }
   function lerForm(prefixo) {
     return {
@@ -819,6 +959,7 @@
     var jira = Object.keys(conta).sort(function (a, b) { return conta[b] - conta[a]; })[0] || '';
     estado.nova = { relatorio: rel, imagens: r.imagens, arquivoNome: nome };
     $('#formNova').innerHTML = htmlForm({ titulo: rel.ciclo.nome || rel.ciclo.chave, jira: jira, acs: '', ambiente: '', versao: rel.ciclo.versao || '', observacoes: '' }, 'n');
+    iniciarAdicionais('n', []);
     $$('#formNova input, #formNova textarea').forEach(function (i) { i.addEventListener('input', atualizarPreviaNova); });
     $('#soltarPainel').hidden = true;
     $('#novaConteudo').hidden = false;
@@ -836,9 +977,10 @@
     var v = lerForm('n');
     // enquanto se digita no campo da task (busca), a prévia fica com a última task de verdade
     var jira = /^[A-Z][A-Z0-9_]+-\d+$/.test(v.jira) ? v.jira : ($('#nJira').dataset.puxada || '');
-    var ev = { titulo: v.titulo, acs: v.acs, jira: jira, ambiente: v.ambiente, versao: v.versao, observacoes: v.observacoes, dados: estado.nova.relatorio };
+    var dados = Object.assign({}, estado.nova.relatorio, { adicionais: lerAdicionais('n') });
+    var ev = { titulo: v.titulo, acs: v.acs, jira: jira, ambiente: v.ambiente, versao: v.versao, observacoes: v.observacoes, dados: dados };
     var imgs = estado.nova.imagens;
-    $('#folhaNova').innerHTML = htmlFolha(ev, function (ref) { return imgs[ref] ? 'data:' + imgs[ref].tipo + ';base64,' + imgs[ref].base64 : ''; });
+    $('#folhaNova').innerHTML = htmlFolha(ev, function (ref) { return imgs[ref] ? 'data:' + imgs[ref].tipo + ';base64,' + imgs[ref].base64 : urlAdicionalLocal('n', ref); });
     $('#conferenciaNova').innerHTML = htmlConferencia(conferencia(ev));
   }
 
@@ -848,19 +990,23 @@
     return out;
   }
 
-  /* Sobe as imagens uma por pedido, em sequência (o corpo tem teto de 4,5 MB). */
-  function enviarImagens(id, imagens, refs, aviso) {
+  /* Sobe as imagens uma por pedido, em sequência (o corpo tem teto de 4,5 MB).
+   * itens: [{ ref, tipo, corpo }] (corpo = bytes ou File). */
+  function enviarItens(id, itens, aviso) {
     var falhas = [];
     var feitas = 0;
-    return refs.reduce(function (p, ref) {
+    return itens.reduce(function (p, it) {
       return p.then(function () {
-        aviso('Enviando imagens: ' + (feitas + 1) + ' de ' + refs.length + '…');
-        return fetch('/api/evidencias/' + id + '/imagens/' + ref, {
-          method: 'PUT', headers: { 'Content-Type': imagens[ref].tipo }, body: base64ParaBytes(imagens[ref].base64)
-        }).then(function (r) { if (!r.ok) falhas.push(ref); }, function () { falhas.push(ref); })
+        aviso('Enviando imagens: ' + (feitas + 1) + ' de ' + itens.length + '…');
+        return fetch('/api/evidencias/' + id + '/imagens/' + it.ref, {
+          method: 'PUT', headers: { 'Content-Type': it.tipo }, body: it.corpo
+        }).then(function (r) { if (!r.ok) falhas.push(it.ref); }, function () { falhas.push(it.ref); })
           .then(function () { feitas++; });
       });
     }, Promise.resolve()).then(function () { return falhas; });
+  }
+  function enviarImagens(id, imagens, refs, aviso) {
+    return enviarItens(id, refs.map(function (ref) { return { ref: ref, tipo: imagens[ref].tipo, corpo: base64ParaBytes(imagens[ref].base64) }; }), aviso);
   }
 
   $('#btnSalvar').addEventListener('click', function () {
@@ -872,17 +1018,28 @@
     var btn = $('#btnSalvar');
     btn.disabled = true;
     prog.textContent = 'Salvando a evidência…';
-    var corpo = Object.assign({}, v, { relatorio: estado.nova.relatorio, arquivoNome: estado.nova.arquivoNome });
+    var corpo = Object.assign({}, v, { relatorio: estado.nova.relatorio, arquivoNome: estado.nova.arquivoNome, adicionais: lerAdicionais('n') });
     pedirJson('/api/evidencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
       .then(function (x) {
         if (!x.ok) { btn.disabled = false; prog.textContent = (x.j && x.j.erro) || 'Não foi possível salvar.'; return; }
         var ev = x.j.evidencia;
         var refs = Object.keys(estado.nova.imagens);
-        return enviarImagens(ev.id, estado.nova.imagens, refs, function (t) { prog.textContent = t; }).then(function (falhas) {
+        var itens = refs.map(function (ref) { return { ref: ref, tipo: estado.nova.imagens[ref].tipo, corpo: base64ParaBytes(estado.nova.imagens[ref].base64) }; })
+          .concat(pendentesAdicionais('n'));
+        return enviarItens(ev.id, itens, function (t) { prog.textContent = t; }).then(function (falhas) {
+          var falhasZephyr = falhas.filter(function (r) { return refs.indexOf(r) >= 0; }).length;
+          var falhasAdic = falhas.length - falhasZephyr;
           estado.nova = null;
+          iniciarAdicionais('n', []);
           btn.disabled = false;
           estado.evidencias.unshift(ev);
-          ir('?id=' + ev.id, falhas.length ? 'A evidência foi salva, mas ' + falhas.length + ' imagem(ns) não subiram. Use <b>Enviar imagens que faltam</b> abaixo, com o mesmo arquivo.' : 'Evidência salva.');
+          var recado = 'Evidência salva.';
+          if (falhas.length) {
+            recado = 'A evidência foi salva, mas ' + falhas.length + ' imagem(ns) não subiram.' +
+              (falhasZephyr ? ' Use <b>Enviar imagens que faltam</b> abaixo, com o mesmo arquivo.' : '') +
+              (falhasAdic ? ' Para as imagens adicionais, use <b>Editar dados</b> e adicione de novo.' : '');
+          }
+          ir('?id=' + ev.id, recado);
         });
       })
       .catch(function () { btn.disabled = false; prog.textContent = 'Sem conexão com o servidor. Tente de novo.'; });
@@ -973,6 +1130,9 @@
   $('#btnEditar').addEventListener('click', function () {
     var ev = estado.atual;
     $('#formEditar').innerHTML = htmlForm(ev, 'e');
+    var salvasEd = {};
+    (ev.imagensSalvas || []).forEach(function (r) { salvasEd[r] = true; });
+    iniciarAdicionais('e', ev.dados.adicionais || [], function (ref) { return salvasEd[ref] ? '/api/evidencias/' + ev.id + '/imagens/' + ref : ''; });
     sugerirAmbientes();
     ligarBuscaTask('e');
     $('#progressoEditar').textContent = '';
@@ -986,14 +1146,29 @@
     var btn = $('#btnSalvarEdicao');
     btn.disabled = true;
     $('#progressoEditar').textContent = 'Salvando…';
-    pedirJson('/api/evidencias/' + estado.atual.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) })
+    var id = estado.atual.id;
+    var corpo = Object.assign({}, v, { adicionais: lerAdicionais('e') });
+    // as imagens novas só são aceitas depois que a lista com as refs delas foi gravada
+    var pendentes = pendentesAdicionais('e');
+    pedirJson('/api/evidencias/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
       .then(function (x) {
-        btn.disabled = false;
-        if (!x.ok) { $('#progressoEditar').textContent = (x.j && x.j.erro) || 'Não foi possível salvar.'; return; }
-        estado.atual = x.j.evidencia;
-        estado.evidencias = estado.evidencias.map(function (e) { return e.id === x.j.evidencia.id ? x.j.evidencia : e; });
-        dlg.close();
-        renderDetalhe('Dados salvos.');
+        if (!x.ok) { btn.disabled = false; $('#progressoEditar').textContent = (x.j && x.j.erro) || 'Não foi possível salvar.'; return; }
+        return enviarItens(id, pendentes, function (t) { $('#progressoEditar').textContent = t; }).then(function (falhas) {
+          btn.disabled = false;
+          dlg.close();
+          iniciarAdicionais('e', []);
+          var recado = falhas.length ? 'Dados salvos, mas ' + falhas.length + ' imagem(ns) adicionais não subiram. Abra <b>Editar dados</b> e adicione de novo.' : 'Dados salvos.';
+          if (!pendentes.length) {
+            estado.atual = x.j.evidencia;
+            estado.evidencias = estado.evidencias.map(function (e) { return e.id === x.j.evidencia.id ? x.j.evidencia : e; });
+            renderDetalhe(recado);
+            return;
+          }
+          // relê para saber quais imagens ficaram salvas
+          return abrirDetalhe(id, recado).then(function () {
+            if (estado.atual) estado.evidencias = estado.evidencias.map(function (e) { return e.id === id ? estado.atual : e; });
+          });
+        });
       })
       .catch(function () { btn.disabled = false; $('#progressoEditar').textContent = 'Sem conexão com o servidor.'; });
   });

@@ -34,7 +34,7 @@ const {
 const { criarCache, verificar, verificarVarias } = require('./checklistJira');
 const {
   MAX_BYTES_IMAGEM, normalizarCampos: normalizarCamposEvidencia, normalizarNovaEvidencia, normalizarJira,
-  idEvidencia, refImagem, tipoDaImagem, refsDoRelatorio, acsDoTitulo,
+  idEvidencia, refImagem, tipoDaImagem, refsDoRelatorio, acsDoTitulo, normalizarAdicionais, dadosComAdicionais,
   termoBuscaTask, jqlBuscaTask, sugestoesTask, versoesDe, MAX_SUGESTOES
 } = require('./evidencias');
 const { normalizarTermo, pesquisar, MAX_TEXTO, MAX_TERMOS, limparTermo, extrairTermos, pesquisarAmplo } = require('./pesquisa');
@@ -1058,9 +1058,19 @@ app.put('/api/evidencias/:id/imagens/:ref', exigirSessaoApi, exigirEditorApi, as
 app.patch('/api/evidencias/:id', exigirSessaoApi, exigirEditorApi, async (req, res) => {
   const id = idEvidencia(req.params.id);
   if (!id) return res.status(400).json({ erro: 'Identificador inválido.' });
-  const n = normalizarCamposEvidencia(req.body, { exigirAlgum: true });
+  const temAdicionais = !!req.body && typeof req.body === 'object' && req.body.adicionais !== undefined;
+  const n = normalizarCamposEvidencia(req.body, { exigirAlgum: !temAdicionais });
   if (!n.ok) return res.status(400).json({ erro: n.erro });
   if (n.registro.titulo === '') return res.status(400).json({ erro: 'O título não pode ficar vazio.' });
+  if (temAdicionais) {
+    // informações adicionais moram dentro de "dados": lê, troca só elas e grava
+    const a = normalizarAdicionais(req.body.adicionais);
+    if (!a.ok) return res.status(400).json({ erro: a.erro });
+    let e;
+    try { e = await lerEvidencia(id); } catch (erro) { return erroGenerico(res, 503, erro, `ler evidência #${id}`); }
+    if (!e) return res.status(404).json({ erro: 'Evidência não encontrada (pode ter sido excluída).' });
+    n.registro.dados = dadosComAdicionais(e.dados, a.adicionais);
+  }
   const r = await atualizarEvidencia(id, n.registro, req.usuario.email);
   if (r.naoEncontrada) return res.status(404).json({ erro: 'Evidência não encontrada (pode ter sido excluída).' });
   if (!r.ok) return res.status(500).json({ erro: 'Não foi possível salvar.' });
