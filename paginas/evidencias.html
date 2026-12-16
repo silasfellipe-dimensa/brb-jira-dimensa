@@ -158,8 +158,18 @@
   .barra-acoes .empurra { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
   .conferencia { list-style: none; margin: 0; padding: 0; font-size: 0.8rem; line-height: 1.45; }
   .conferencia li { display: flex; gap: 8px; padding: 3px 0; }
-  .conferencia li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: #E0A800; }
+  .conferencia li::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; background: var(--ink-faint); }
   .conferencia li.ok::before { background: var(--ok); }
+  /* Pontos de atenção (detalhe): neutro, recolhível - é lembrete, não erro */
+  details.atencao { margin-bottom: 12px; background: var(--bg-panel); border: 1px solid var(--line); border-radius: 8px; font-size: 0.82rem; }
+  details.atencao summary { cursor: pointer; padding: 9px 13px; display: flex; gap: 8px; align-items: center; list-style: none; color: var(--ink-dim); }
+  details.atencao summary::-webkit-details-marker { display: none; }
+  details.atencao summary::before { content: "›"; font-weight: 700; transition: transform 0.15s; }
+  details.atencao[open] summary::before { transform: rotate(90deg); }
+  details.atencao summary b { color: var(--ink); }
+  details.atencao .qtd { font-size: 0.7rem; font-weight: 700; padding: 0 7px; border-radius: 9px; background: var(--line-soft); color: var(--ink-dim); }
+  details.atencao .so-tela { margin-left: auto; font-size: 0.72rem; color: var(--ink-faint); }
+  details.atencao .conferencia { padding: 0 13px 10px 30px; }
 
   /* ---- a folha do relatório (papel: sempre claro, inclusive no tema escuro) ---- */
   .folha-fundo { overflow-x: auto; }
@@ -533,27 +543,16 @@
     return h;
   }
 
-  /* Conferência (só na tela, nunca no PDF): o que o cliente pode perguntar. */
-  function conferencia(ev) {
-    var itens = [];
-    var d = ev.dados;
-    if (!ev.acs) itens.push('Sem ACS informado.');
-    if (!ev.jira) itens.push('Sem task do Jira informada.');
-    if (!ev.ambiente && !d.casos.some(function (c) { return c.ambiente; })) itens.push('Ambiente não informado (o Zephyr também não traz).');
-    if (!ev.versao) itens.push('Versão / build não informada.');
-    d.casos.forEach(function (c) {
-      var semImg = !c.passos.some(function (p) { return p.imagens.length; });
-      if (c.status === 'falha' && !c.issues.length && !c.passos.some(function (p) { return p.issues.length; })) itens.push(c.chave + ' falhou e não tem defeito vinculado.');
-      if (c.status === 'sucesso' && semImg) itens.push(c.chave + ' passou sem imagem de evidência.');
-      if (c.status === 'bloqueado' && !c.passos.some(function (p) { return p.resultado; })) itens.push(c.chave + ' está bloqueado sem explicação no resultado.');
-    });
-    (d.avisos || []).forEach(function (a) { itens.push(a); });
-    return itens;
+  /* Pontos de atenção (só na tela, nunca no PDF): o que o cliente pode
+   * perguntar, agrupado por assunto (regra em LeitorZephyr.pontosDeAtencao). */
+  function conferencia(ev) { return LeitorZephyr.pontosDeAtencao(ev); }
+  function listaConferencia(itens) {
+    return '<ul class="conferencia">' + itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
   }
   function htmlConferencia(itens) {
-    return '<h3>Conferência antes de enviar</h3><ul class="conferencia">' +
-      (itens.length ? itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') : '<li class="ok">Nada a apontar.</li>') +
-      '</ul><p class="progresso" style="margin:10px 0 0">Esta lista aparece só na tela, não vai para o PDF.</p>';
+    return '<h3>Pontos de atenção</h3>' +
+      (itens.length ? listaConferencia(itens) : '<ul class="conferencia"><li class="ok">Nada a apontar.</li></ul>') +
+      '<p class="progresso" style="margin:10px 0 0">Só aparece na tela, não vai para o PDF.</p>';
   }
 
   // lightbox
@@ -928,7 +927,11 @@
     }
     if (estado.editor) {
       var itens = conferencia(ev);
-      if (itens.length) h += '<div class="aviso info"><b>Conferência</b> (só aparece na tela, não vai para o PDF):<ul>' + itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
+      // recolhível: aberto quando é pouca coisa, fechado quando a lista é longa
+      if (itens.length) {
+        h += '<details class="atencao"' + (itens.length <= 4 ? ' open' : '') + '><summary><b>Pontos de atenção</b><span class="qtd">' + itens.length + '</span>' +
+          '<span class="so-tela">só na tela, não vai para o PDF</span></summary>' + listaConferencia(itens) + '</details>';
+      }
     }
     $('#avisosDetalhe').innerHTML = h;
     var bf = $('#btnFaltam');

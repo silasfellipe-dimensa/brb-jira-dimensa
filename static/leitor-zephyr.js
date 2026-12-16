@@ -478,6 +478,61 @@
     return 'aprovado';
   }
 
+  /** Pontos de atenção da tela (nunca vão ao PDF), já agrupados: um item por
+   * assunto, com a lista de casos, em vez de uma linha por caso. Os avisos do
+   * relatório são texto (as evidências antigas já estão gravadas assim), então
+   * os conhecidos são reconhecidos pelo começo da frase.
+   * ev = { acs, jira, ambiente, versao, dados: { casos, avisos } } -> [texto] */
+  function pontosDeAtencao(ev) {
+    ev = ev || {};
+    var d = ev.dados || {};
+    var casos = d.casos || [];
+    var itens = [];
+    function junta(lista) { return lista.join(', '); }
+    function plural(n, um, varios) { return n === 1 ? um : varios.replace('#', n); }
+
+    // avisos do leitor
+    var semPrint = [];   // casos com print que não veio dentro do arquivo
+    var nPrints = 0;
+    var semPassos = [];
+    var outros = [];
+    (d.avisos || []).forEach(function (a) {
+      var m = /^(\S+) \(passo \d+\): (há uma imagem sem arquivo|a imagem não veio no arquivo)/.exec(a);
+      if (m) { nPrints++; if (semPrint.indexOf(m[1]) < 0) semPrint.push(m[1]); return; }
+      m = /^(\S+): nenhum passo encontrado/.exec(a);
+      if (m) { if (semPassos.indexOf(m[1]) < 0) semPassos.push(m[1]); return; }
+      if (outros.indexOf(a) < 0) outros.push(a);
+    });
+    if (nPrints) {
+      itens.push(plural(nPrints, '1 print não veio no arquivo', '# prints não vieram no arquivo') + ' (' + junta(semPrint) + '). ' +
+        'Provavelmente ainda não tinham carregado quando a página foi salva: no Zephyr, role o relatório até o fim, devagar, salve de novo e use o arquivo novo.');
+    }
+    outros.forEach(function (a) { itens.push(a); });
+
+    var aprovadosSemPrint = [];
+    var falhasSemDefeito = [];
+    var bloqueadosSemMotivo = [];
+    casos.forEach(function (c) {
+      var passos = c.passos || [];
+      var temImg = passos.some(function (p) { return (p.imagens || []).length; });
+      if (c.status === 'sucesso' && !temImg && semPrint.indexOf(c.chave) < 0) aprovadosSemPrint.push(c.chave);
+      if (c.status === 'falha' && !(c.issues || []).length && !passos.some(function (p) { return (p.issues || []).length; })) falhasSemDefeito.push(c.chave);
+      if (c.status === 'bloqueado' && !passos.some(function (p) { return p.resultado; })) bloqueadosSemMotivo.push(c.chave);
+    });
+    if (falhasSemDefeito.length) itens.push(plural(falhasSemDefeito.length, '1 caso falhou', '# casos falharam') + ' sem defeito vinculado: ' + junta(falhasSemDefeito) + '.');
+    if (bloqueadosSemMotivo.length) itens.push(plural(bloqueadosSemMotivo.length, '1 caso bloqueado', '# casos bloqueados') + ' sem explicação no resultado: ' + junta(bloqueadosSemMotivo) + '.');
+    if (aprovadosSemPrint.length) itens.push(plural(aprovadosSemPrint.length, '1 caso aprovado', '# casos aprovados') + ' sem print no Zephyr: ' + junta(aprovadosSemPrint) + '.');
+    if (semPassos.length) itens.push(plural(semPassos.length, '1 caso', '# casos') + ' sem passos no script de teste: ' + junta(semPassos) + '.');
+
+    var faltam = [];
+    if (!ev.acs) faltam.push('ACS');
+    if (!ev.jira) faltam.push('task do Jira');
+    if (!ev.ambiente && !casos.some(function (c) { return c.ambiente; })) faltam.push('ambiente');
+    if (!ev.versao) faltam.push('versão / build');
+    if (faltam.length) itens.push('Não informado: ' + junta(faltam) + ' (dá para preencher nos dados da evidência).');
+    return itens;
+  }
+
   /** ACS no começo do título da task do Jira: "20260630006 - Alterar...". */
   function acsDoTitulo(titulo) {
     var m = /^\s*(\d{11})(?!\d)/.exec(String(titulo || ''));
@@ -492,6 +547,7 @@
     dataZephyr: dataZephyr,
     codigoStatus: codigoStatus,
     resultadoGeral: resultadoGeral,
+    pontosDeAtencao: pontosDeAtencao,
     acsDoTitulo: acsDoTitulo
   };
 });

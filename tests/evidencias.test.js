@@ -324,6 +324,54 @@ describe('leitor do .mhtml do Zephyr: layout novo (React)', () => {
   });
 });
 
+describe('pontos de atenção (só na tela): agrupados por assunto', () => {
+  const caso = (chave, status, extra = {}) => ({ chave, status, issues: [], passos: [{ imagens: [], issues: [], resultado: '' }], ...extra });
+  const comImg = { passos: [{ imagens: [{ ref: 'img1' }], issues: [], resultado: '' }] };
+  const aviso = (k, tipo) => `${k} (passo 1): ${tipo === 'vazia' ? 'há uma imagem sem arquivo no relatório (…)' : 'a imagem não veio no arquivo. Role…'}`;
+
+  test('prints que faltam viram um item só, e esses casos não se repetem como "sem print"', () => {
+    const itens = L.pontosDeAtencao({
+      acs: '20260811001', jira: 'P-1', ambiente: 'Homologação', versao: '1.0',
+      dados: {
+        casos: [caso('P-T1', 'sucesso'), caso('P-T2', 'sucesso'), caso('P-T3', 'sucesso'), caso('P-T4', 'sucesso', comImg)],
+        avisos: [aviso('P-T1', 'vazia'), aviso('P-T2', 'vazia'), aviso('P-T2', 'naoVeio')]
+      }
+    });
+    assert.strictEqual(itens.length, 2, itens.join('\n'));
+    assert.match(itens[0], /^3 prints não vieram no arquivo \(P-T1, P-T2\)\. .*role o relatório até o fim/);
+    assert.strictEqual(itens[1], '1 caso aprovado sem print no Zephyr: P-T3.');
+  });
+
+  test('falha sem defeito, bloqueio sem motivo e campos vazios: uma linha cada', () => {
+    const itens = L.pontosDeAtencao({
+      acs: '', jira: '', ambiente: '', versao: '',
+      dados: {
+        casos: [caso('P-T1', 'falha'), caso('P-T2', 'falha'), caso('P-T3', 'falha', { issues: ['P-9'] }), caso('P-T4', 'bloqueado')],
+        avisos: ['P-T5: nenhum passo encontrado no script de teste.', 'Aviso novo qualquer.']
+      }
+    });
+    assert.deepStrictEqual(itens, [
+      'Aviso novo qualquer.',
+      '2 casos falharam sem defeito vinculado: P-T1, P-T2.',
+      '1 caso bloqueado sem explicação no resultado: P-T4.',
+      '1 caso sem passos no script de teste: P-T5.',
+      'Não informado: ACS, task do Jira, ambiente, versão / build (dá para preencher nos dados da evidência).'
+    ]);
+  });
+
+  test('tudo certo: lista vazia', () => {
+    assert.deepStrictEqual(L.pontosDeAtencao({ acs: '1', jira: 'P-1', ambiente: 'H', versao: '1', dados: { casos: [caso('P-T1', 'sucesso', comImg)], avisos: [] } }), []);
+  });
+
+  test('a tela usa a regra agrupada, recolhível e fora do PDF', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'paginas', 'evidencias.html'), 'utf8');
+    assert.ok(html.includes('LeitorZephyr.pontosDeAtencao(ev)'));
+    assert.ok(html.includes('<details class="atencao"'));
+    assert.ok(!html.includes('<b>Conferência</b>'));
+    assert.match(html, /<div id="avisosDetalhe" class="no-print">/);
+  });
+});
+
 // ---------- regras do servidor ----------
 
 describe('evidencias.js: o servidor não confia no JSON do navegador', () => {
