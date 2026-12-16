@@ -500,6 +500,9 @@ describe('informações adicionais (textos e imagens no fim do relatório)', () 
     assert.ok(html.includes('Informações adicionais</h2>'));
     assert.ok(html.includes("adicionais: lerAdicionais('n')"));
     assert.ok(html.includes("adicionais: lerAdicionais('e')"));
+    // prévia por data: (FileReader), que não depende de liberar blob: na CSP
+    assert.ok(html.includes('readAsDataURL'));
+    assert.ok(!html.includes('createObjectURL'));
   });
 });
 

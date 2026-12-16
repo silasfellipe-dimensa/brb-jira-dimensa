@@ -630,7 +630,6 @@
   estado.adic = { n: [], e: [] };
 
   function iniciarAdicionais(prefixo, blocos, urlImagem) {
-    estado.adic[prefixo].forEach(function (b) { if (b.arquivo && b.url) URL.revokeObjectURL(b.url); });
     estado.adic[prefixo] = (blocos || []).map(function (b) {
       return b.tipo === 'imagem' ? { tipo: 'imagem', ref: b.ref, legenda: b.legenda || '', url: urlImagem ? urlImagem(b.ref) : '' } : { tipo: 'texto', texto: b.texto || '' };
     });
@@ -649,7 +648,7 @@
       if (b.tipo === 'texto') {
         return '<div class="adic-item"><textarea data-adic-i="' + i + '" maxlength="8000" placeholder="Escreva a informação…" aria-label="Informação adicional ' + (i + 1) + '">' + esc(b.texto) + '</textarea>' + x + '</div>';
       }
-      return '<div class="adic-item"><div class="adic-img">' + (b.url ? '<img src="' + esc(b.url) + '" alt="">' : '<span class="sem">imagem não enviada</span>') +
+      return '<div class="adic-item"><div class="adic-img">' + (b.url ? '<img src="' + esc(b.url) + '" alt="">' : '<span class="sem">' + (b.arquivo ? 'carregando…' : 'imagem não enviada') + '</span>') +
         '<input data-adic-i="' + i + '" maxlength="200" placeholder="Legenda (opcional)" value="' + esc(b.legenda) + '" aria-label="Legenda da imagem"></div>' + x + '</div>';
     }).join('');
   }
@@ -678,7 +677,6 @@
       var lista = t.closest('.adic-lista');
       var px = lista.id.replace(/Adicionais$/, '');
       var b = estado.adic[px].splice(Number(t.getAttribute('data-adic-remover')), 1)[0];
-      if (b && b.arquivo && b.url) URL.revokeObjectURL(b.url);
       dicaAdicionais(px, '');
       renderAdicionais(px);
       aposMudarAdicionais(px);
@@ -703,7 +701,19 @@
       if (TIPOS_IMAGEM.indexOf(f.type) < 0) { recusadas.push(f.name + ' (não é PNG, JPEG, GIF ou WebP)'); return; }
       if (f.size > MAX_BYTES_IMAGEM) { recusadas.push(f.name + ' (passa de 4 MB)'); return; }
       if (imgs >= MAX_IMAGENS_ADICIONAIS || estado.adic[px].length >= MAX_ADICIONAIS) { recusadas.push(f.name + ' (limite de ' + MAX_IMAGENS_ADICIONAIS + ' imagens)'); return; }
-      estado.adic[px].push({ tipo: 'imagem', ref: proximaRefAdicional(px), legenda: '', url: URL.createObjectURL(f), arquivo: f });
+      // prévia como data: (lida do arquivo), não blob: - data: já é aceito em
+      // qualquer política de imagem e não depende de endereço blob:
+      var item = { tipo: 'imagem', ref: proximaRefAdicional(px), legenda: '', url: '', arquivo: f };
+      estado.adic[px].push(item);
+      var leitor = new FileReader();
+      leitor.onload = function () {
+        item.url = String(leitor.result || '');
+        if (estado.adic[px].indexOf(item) < 0) return; // removida antes de terminar de ler
+        renderAdicionais(px);
+        aposMudarAdicionais(px);
+      };
+      leitor.onerror = function () { dicaAdicionais(px, 'Não consegui ler a imagem ' + f.name + '.'); };
+      leitor.readAsDataURL(f);
     });
     el.value = '';
     dicaAdicionais(px, recusadas.length ? 'Não entraram: ' + recusadas.join('; ') + '.' : '');
