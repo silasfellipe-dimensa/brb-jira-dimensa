@@ -1,9 +1,10 @@
 // Evidências de teste: leitor do .mhtml do Zephyr (static/leitor-zephyr.js),
 // regras do servidor (evidencias.js) e controle de acesso das rotas.
 //
-// O relatório usado aqui é SINTÉTICO, montado com a mesma estrutura do HTML
-// do Zephyr Essential (tabelas ktm-*, aui-lozenge, CodeMirror) - nenhum dado
-// de cliente entra no repositório. Nada sai para a rede: o Supabase aponta
+// Os relatórios usados aqui são SINTÉTICOS, montados com a mesma estrutura do
+// HTML do Zephyr - o layout antigo (tabelas ktm-*, aui-lozenge, CodeMirror) e o
+// novo (React: classes css-* geradas, rótulos em <th>, data-testid) - nenhum
+// dado de cliente entra no repositório. Nada sai para a rede: o Supabase aponta
 // para 127.0.0.1:1 e as rotas testadas param antes do banco.
 
 process.env.ALLOWED_DOMAINS = 'dimensa.com.br,totvs.com.br,brb.com.br,evertecinc.com.br';
@@ -79,7 +80,7 @@ function qp(texto) {
   return s.replace(/(.{1,72}(?:=[0-9A-F]{2})?)/g, '$1=\r\n');
 }
 
-function mhtml() {
+function mhtml(relatorio = RELATORIO, paginaJira = '<html><body>página do Jira em volta</body></html>') {
   const B = '----MultipartBoundary--teste123----';
   return [
     'From: <Saved by Blink>',
@@ -94,13 +95,13 @@ function mhtml() {
     'Content-Transfer-Encoding: quoted-printable',
     'Content-Location: https://jira.exemplo/pagina',
     '',
-    qp('<html><body>página do Jira em volta</body></html>'),
+    qp(paginaJira),
     `--${B}`,
     'Content-Type: text/html',
     'Content-Transfer-Encoding: quoted-printable',
     'Content-Location: https://frame.exemplo/relatorio',
     '',
-    qp(RELATORIO),
+    qp(relatorio),
     `--${B}`,
     'Content-Type: image/png',
     'Content-Transfer-Encoding: base64',
@@ -201,6 +202,125 @@ describe('leitor do .mhtml do Zephyr', () => {
     assert.strictEqual(L.acsDoTitulo('20260630006  - Alterar serviço'), '20260630006');
     assert.strictEqual(L.acsDoTitulo('Alterar serviço 20260630006'), '');
     assert.strictEqual(L.acsDoTitulo('202606300061 - doze dígitos'), '');
+  });
+});
+
+// ---------- relatório no layout novo (React, "SmartBear Test Management") ----------
+// Mesma forma do HTML salvo em 2026-12: classes geradas (css-*) que NÃO podem
+// ser usadas pelo leitor, rótulos em <th>, status em data-testid="status-lozenge",
+// script Gherkin num <pre> com quebras de linha reais.
+
+const loz2 = (t) => `<div data-testid="status-lozenge" class="css-zjik7"><span class="css-8wztwn" style="background-color: rgb(179, 223, 114);"><span class="css-i5bff4">${t}</span></span></div>`;
+const th = (t, extra = '') => `<th${extra} class="css-b29a9o e19im2c11">${t}</th>`;
+const td = (h, extra = '') => `<td${extra} class="css-b29a9o e19im2c10">${h}</td>`;
+const pessoa = (n) => `<div class="css-ov1ktg e1i7sqwf1"><div role="presentation"><span class="css-0 e1i7sqwf0">${n}</span></div></div>`;
+
+function casoNovo({ chave, status, nome, cobertura = '-', issues = '-', passos }) {
+  const cab = `<table class="css-hos7s9 e19im2c13"><tbody>
+<tr class="css-0 e19im2c12">${th('Chave', ' width="130"')}${td(`<a href="https://x/#/v2/testCase/${chave}?projectId=1" target="_blank">${chave}</a>`)}${th('Status')}${td(loz2(status))}${th('Nome')}${td(' ' + nome)}</tr>
+<tr class="css-0 e19im2c12">${th('Objetivo')}${td('<div>-</div>', ' colspan="5"')}</tr>
+<tr class="css-0 e19im2c12">${th('Precondição')}${td('<div>-</div>', ' colspan="5"')}</tr>
+<tr class="css-0 e19im2c12">${th('Cobertura (itens de trabalho)')}${td(cobertura, ' colspan="5"')}</tr>
+<tr class="css-0 e19im2c12">${th('Cobertura (links da web)')}${td('-', ' colspan="5"')}</tr>
+<tr class="css-0 e19im2c12">${th('Data de término')}${td('16/dez/26 2:18 PM')}${th('Estimated Time')}${td('00:00:00')}${th('Hora Real')}${td('00:00:00')}</tr>
+<tr class="css-0 e19im2c12">${th('Atribuído a')}${td(pessoa('bia.qa'))}${th('Ambiente')}${td('')}${th('Tipo')}${td('Execução manual')}</tr>
+<tr class="css-0 e19im2c12">${th('Executado por')}${td(pessoa('bia.qa'))}${td('', ' colspan="4"')}</tr>
+<tr class="css-0 e19im2c12">${th('Itens de trabalho')}${td(issues, ' colspan="5"')}</tr>
+</tbody></table>`;
+  const script = `<table class="css-15ntz7u e19im2c13"><tbody>
+<tr class="css-0 e19im2c12">${th('Script de Teste', ' colspan="3"')}</tr>
+${passos.map((p, i) => `<tr class="css-0 e19im2c12">${th(String(i + 1), ' rowspan="6" width="50"')}${th('Status', ' width="130"')}${td(loz2(p.status))}</tr>
+${p.linhas.map(([r, v]) => `<tr class="css-0 e19im2c12">${th(r)}${td(v)}</tr>`).join('\n')}`).join('\n')}
+</tbody></table>`;
+  return cab + script;
+}
+
+const gherkin = (...ls) => `<div class="css-1"><pre class="css-2"><span>  <span class="css-k">${ls.map((l) => l.replace(/^(\S+)/, '$1</span>')).join('\n</span><span>  <span class="css-k">')}</span></pre></div>`;
+
+const RELATORIO_NOVO = `<!DOCTYPE html><html lang="en" data-color-mode="dark"><body>
+<div data-testid="zephyr-scale-v2" class="css-1y7d4l ktm-application"><h1 class="css-h1">Resultados de Test Execution (detalhamento)</h1>
+<h2 class="css-h2"><span data-testid="rotating-chevron" class="css-1la056h"><svg viewBox="0 0 320 512"><path d="M0 0"></path></svg></span><span>Ciclo de Teste: <span><a href="https://x/#/v2/testCycle/PROJ-R22">PROJ-R22</a> 20260811001 - Permitir mais contratos</span></span></h2>
+<div class="css-9yg5ed"><table class="css-hos7s9 e19im2c13"><tbody>
+<tr class="css-0 e19im2c12">${th('Chave')}${td('<a href="https://x/#/v2/testCycle/PROJ-R22">PROJ-R22</a>')}${th('Nome')}${td('20260811001 - Permitir mais contratos', ' colspan="3"')}</tr>
+<tr class="css-0 e19im2c12">${th('Descrição')}${td('<div>-</div>', ' colspan="5"')}</tr>
+<tr class="css-0 e19im2c12">${th('Data de início planejada')}${td('15/dez/26 12:00 AM')}${th('Data de término planejada')}${td('16/dez/26 6:30 PM')}${th('Iteração')}${td('no iteration')}</tr>
+<tr class="css-0 e19im2c12">${th('Status')}${td(loz2('Concluído'), ' class="css-1iz9mi4"')}${th('Versão de lançamento')}${td('no release version')}</tr>
+</tbody></table>
+<h4 class="css-1d9li3i">Resultados de Teste</h4>
+${casoNovo({ chave: 'PROJ-T230', status: 'Sucesso', nome: 'Simular com sete contratos - edge-case',
+    cobertura: '<a href="https://x/browse/PROJ-301">PROJ-301</a>',
+    passos: [{ status: 'Sucesso', linhas: [
+      ['Detalhes', gherkin('Dado que informo 7 contratos', 'Quando aciono a simulação', 'Então a simulação é processada')],
+      ['Actual Result', `<div><img src="${IMG1}" style="width:300px" class="fr-fic fr-dib"><br>ok às 14:18</div>`],
+      ['Itens de trabalho', '-']] }] })}
+${casoNovo({ chave: 'PROJ-T231', status: 'Falha', nome: 'Lista vazia de contratos', issues: '<a href="https://x/browse/PROJ-310">PROJ-310</a>',
+    passos: [
+      { status: 'Sucesso', linhas: [['Descrição', '<div>Abrir a tela</div>'], ['Dados de teste', '<div>-</div>'], ['Resultado Esperado', '<div>Tela aberta</div>'], ['Actual Result', '<div>-</div>'], ['Itens de trabalho', '-']] },
+      { status: 'Falha', linhas: [['Descrição', '<div>Enviar lista vazia</div>'], ['Resultado Esperado', '<div>Mensagem de erro</div>'], ['Actual Result', '<div><img style="width:300px" class="fr-fic"><br>Não apresenta mensagem</div>'], ['Itens de trabalho', '<a href="https://x/browse/PROJ-310">PROJ-310</a>']] }
+    ] })}
+</div></div></body></html>`;
+
+describe('leitor do .mhtml do Zephyr: layout novo (React)', () => {
+  // a página do Jira em volta também tem um status-lozenge: não pode ser confundida com o relatório
+  const r = L.lerArquivo(mhtml(RELATORIO_NOVO, `<html><body><div data-testid="status-lozenge"><span>Concluído</span></div> Jira</body></html>`));
+
+  test('acha o relatório no iframe e lê o ciclo', () => {
+    assert.strictEqual(r.ok, true, r.erro);
+    assert.deepStrictEqual(r.relatorio.ciclo, {
+      chave: 'PROJ-R22', nome: '20260811001 - Permitir mais contratos', descricao: '', status: 'Concluído',
+      inicioPlanejado: '2026-12-15T00:00', fimPlanejado: '2026-12-16T18:30', versao: '', iteracao: ''
+    });
+  });
+
+  test('lê os casos pelos rótulos, sem depender das classes css-*', () => {
+    const [a, b] = r.relatorio.casos;
+    assert.strictEqual(r.relatorio.casos.length, 2);
+    assert.strictEqual(a.chave, 'PROJ-T230');
+    assert.strictEqual(a.status, 'sucesso');
+    assert.strictEqual(a.nome, 'Simular com sete contratos - edge-case');
+    assert.strictEqual(a.executadoPor, 'bia.qa');
+    assert.strictEqual(a.atribuidoA, 'bia.qa');
+    assert.strictEqual(a.tipo, 'Execução manual');
+    assert.strictEqual(a.dataTermino, '2026-12-16T14:18');
+    assert.deepStrictEqual(a.cobertura, ['PROJ-301']);
+    assert.strictEqual(b.status, 'falha');
+    assert.deepStrictEqual(b.issues, ['PROJ-310']);
+  });
+
+  test('script Gherkin do <pre> linha a linha', () => {
+    const p = r.relatorio.casos[0].passos[0];
+    assert.deepStrictEqual(p.script, ['Dado que informo 7 contratos', 'Quando aciono a simulação', 'Então a simulação é processada']);
+    assert.strictEqual(p.status, 'sucesso');
+    assert.strictEqual(p.resultado, 'ok às 14:18');
+    assert.deepStrictEqual(p.imagens, [{ ref: 'img1' }]);
+    assert.ok(Buffer.from(r.imagens.img1.base64, 'base64').equals(PNG));
+  });
+
+  test('passo a passo (Descrição / Resultado Esperado), vários passos e defeito no passo', () => {
+    const [p1, p2] = r.relatorio.casos[1].passos;
+    assert.strictEqual(r.relatorio.casos[1].passos.length, 2);
+    assert.deepStrictEqual(p1.campos, [{ rotulo: 'Descrição', texto: 'Abrir a tela' }, { rotulo: 'Resultado Esperado', texto: 'Tela aberta' }]);
+    assert.strictEqual(p2.numero, 2);
+    assert.strictEqual(p2.status, 'falha');
+    assert.strictEqual(p2.resultado, 'Não apresenta mensagem');
+    assert.deepStrictEqual(p2.issues, ['PROJ-310']);
+    assert.ok(r.relatorio.avisos.some((a) => /PROJ-T231 \(passo 2\).*imagem sem arquivo/.test(a)));
+  });
+
+  test('o servidor aceita o relatório lido do layout novo', () => {
+    const n = E.normalizarNovaEvidencia({ relatorio: r.relatorio });
+    assert.strictEqual(n.ok, true, n.erro);
+    assert.strictEqual(n.linha.ciclo_chave, 'PROJ-R22');
+    assert.strictEqual(n.linha.jira, 'PROJ-301');
+    assert.strictEqual(n.linha.resultado, 'reprovado');
+    assert.strictEqual(n.linha.total_imagens, 1);
+  });
+
+  test('só a página do Jira, sem o relatório, continua dando erro claro', () => {
+    const semRelatorio = mhtml(RELATORIO_NOVO.replace(/Script de Teste/g, 'Outra coisa').replace(/-T23/g, '-X23'));
+    const r2 = L.lerArquivo(semRelatorio);
+    assert.strictEqual(r2.ok, false);
+    assert.match(r2.erro, /Não encontrei o relatório/);
   });
 });
 
