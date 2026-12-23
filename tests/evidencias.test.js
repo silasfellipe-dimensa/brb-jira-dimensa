@@ -504,6 +504,14 @@ describe('informações adicionais (textos e imagens no fim do relatório)', () 
     assert.ok(html.includes('readAsDataURL'));
     assert.ok(!html.includes('createObjectURL'));
   });
+
+  test('a tela avisa o limite antes de selecionar, com os mesmos números do servidor', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'paginas', 'evidencias.html'), 'utf8');
+    assert.ok(html.includes(`var MAX_ADICIONAIS = ${E.MAX_ADICIONAIS}, MAX_IMAGENS_ADICIONAIS = ${E.MAX_IMAGENS_ADICIONAIS};`));
+    assert.ok(html.includes("Você pode adicionar até ' + MAX_IMAGENS_ADICIONAIS + ' imagens"));
+    assert.ok(html.includes("+ '/' + MAX_IMAGENS_ADICIONAIS + ' imagens</b>"), 'contador 12/20');
+    assert.ok(html.includes('Entraram (') && html.includes('Não entraram ('));
+  });
 });
 
 describe('task do Jira: busca enquanto digita e o que vem dela', () => {
